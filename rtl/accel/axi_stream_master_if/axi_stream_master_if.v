@@ -53,6 +53,8 @@ module axi_stream_master_if #(
     localparam integer PTR_W  = $clog2(EGRESS_FIFO_D);
     localparam integer OCC_W  = $clog2(EGRESS_FIFO_D + 1);
     localparam integer BEAT_W = (N * DATA_W) + 1;
+    localparam [PTR_W-1:0] PTR_ONE = {{(PTR_W-1){1'b0}}, 1'b1};
+    localparam [OCC_W-1:0] OCC_ONE = {{(OCC_W-1){1'b0}}, 1'b1};
 
     // ------------------------------------------------------------------------
     // Internal Signal Declarations
@@ -98,15 +100,15 @@ module axi_stream_master_if #(
 
     assign w_last_hs = w_fifo_pop && o_m_axis_tlast;
 
-    assign w_wr_ptr_next = (r_wr_ptr == (EGRESS_FIFO_D[PTR_W-1:0] - 1'b1)) ?
-                           {PTR_W{1'b0}} : (r_wr_ptr + 1'b1);
+    assign w_wr_ptr_next = (r_wr_ptr == (EGRESS_FIFO_D[PTR_W-1:0] - PTR_ONE)) ?
+                           {PTR_W{1'b0}} : (r_wr_ptr + PTR_ONE);
 
-    assign w_rd_ptr_next = (r_rd_ptr == (EGRESS_FIFO_D[PTR_W-1:0] - 1'b1)) ?
-                           {PTR_W{1'b0}} : (r_rd_ptr + 1'b1);
+    assign w_rd_ptr_next = (r_rd_ptr == (EGRESS_FIFO_D[PTR_W-1:0] - PTR_ONE)) ?
+                           {PTR_W{1'b0}} : (r_rd_ptr + PTR_ONE);
 
     assign w_occ_next = r_occ +
-                        (w_fifo_we  ? {{(OCC_W-1){1'b0}}, 1'b1} : {OCC_W{1'b0}}) -
-                        (w_fifo_pop ? {{(OCC_W-1){1'b0}}, 1'b1} : {OCC_W{1'b0}});
+                        (w_fifo_we  ? OCC_ONE : {OCC_W{1'b0}}) -
+                        (w_fifo_pop ? OCC_ONE : {OCC_W{1'b0}});
 
     assign w_fifo_head     = r_fifo_mem[r_rd_ptr];
     assign o_m_axis_tvalid = (r_occ != {OCC_W{1'b0}});
@@ -152,7 +154,7 @@ module axi_stream_master_if #(
             end
 
             r_occ     <= w_occ_next;
-            o_pipe_en <= (w_occ_next <= 1);
+            o_pipe_en <= (w_occ_next <= OCC_ONE);
 
             // Set sticky egress_pending on final-beat handshake; clear only on ack (R7).
             if (w_last_hs) begin

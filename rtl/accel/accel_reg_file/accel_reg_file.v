@@ -97,7 +97,8 @@ module accel_reg_file #(
     reg  [7:0]         c_m_rows_next;
     reg  [7:0]         c_tp_next;
     reg  [7:0]         c_tm_next;
-    reg  [7:0]         c_ppu_b0_next;
+    reg  [1:0]         c_act_mode_next;
+    reg                c_bias_en_next;
     reg  [7:0]         c_out_zp_next;
     reg  [7:0]         c_m0_b0_next;
     reg  [7:0]         c_m0_b1_next;
@@ -152,8 +153,8 @@ module accel_reg_file #(
                         {{(8-ROW_CNT_W){1'b0}}, o_cfg_m_rows};
         c_tp_next     = i_reg_wr_strb[0] ? i_reg_wr_data[7:0]   : o_cfg_tp[7:0];
         c_tm_next     = i_reg_wr_strb[1] ? i_reg_wr_data[15:8]  : o_cfg_tm[7:0];
-        c_ppu_b0_next = i_reg_wr_strb[0] ? i_reg_wr_data[7:0]   :
-                        {5'd0, o_bias_en, o_act_mode};
+        c_act_mode_next = i_reg_wr_strb[0] ? i_reg_wr_data[1:0] : o_act_mode;
+        c_bias_en_next  = i_reg_wr_strb[0] ? i_reg_wr_data[2]   : o_bias_en;
         c_out_zp_next = i_reg_wr_strb[1] ? i_reg_wr_data[15:8]  : o_out_zp;
         c_m0_b0_next  = i_reg_wr_strb[0] ? i_reg_wr_data[7:0]   : o_quant_m0[7:0];
         c_m0_b1_next  = i_reg_wr_strb[1] ? i_reg_wr_data[15:8]  : o_quant_m0[15:8];
@@ -270,8 +271,8 @@ module accel_reg_file #(
                         o_cfg_m_rows <= c_m_rows_next[ROW_CNT_W-1:0];
                     end
                     ADDR_PPU_CFG : begin
-                        o_act_mode <= c_ppu_b0_next[1:0];
-                        o_bias_en  <= c_ppu_b0_next[2];
+                        o_act_mode <= c_act_mode_next;
+                        o_bias_en  <= c_bias_en_next;
                         o_out_zp   <= c_out_zp_next[DATA_W-1:0];
                     end
                     ADDR_QUANT_CFG : begin
