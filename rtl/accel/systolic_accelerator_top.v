@@ -1,0 +1,501 @@
+// ============================================================================
+// Project      : 2D Systolic Array AI Accelerator (IEEE CASS Track 8)
+// Module       : systolic_accelerator_top
+// Author       : Mohamed Hal - Member 3 (RTL - K-Tiling Accum & Accel Top)
+// Created      : 2026-12-10
+// Description  : Top-level wrapper for the 2D weight-stationary systolic array
+//                AI accelerator integrating Modules 1-11 (AXI4-Lite control,
+//                dual AXI4-Stream ingress, skew/grid/deskew, K-tile accum,
+//                2-stage vector PPU, and standalone AXI4-Stream egress IP).
+// Clock Domain : clk
+// Reset Type   : Synchronous active-low (rst_n)
+// ============================================================================
+
+// ------------------------------------------------------------------------
+// Compiler Directives
+// ------------------------------------------------------------------------
+`timescale 1ns / 1ps
+`default_nettype none
+
+// ------------------------------------------------------------------------
+// Module Declaration & Port List
+// ------------------------------------------------------------------------
+module systolic_accelerator_top #(
+    parameter integer N             = 4,
+    parameter integer DATA_W        = 8,
+    parameter integer ACC_W         = 32,
+    parameter integer MAX_TILE_ROWS = 16,
+    parameter integer ROW_ADDR_W    = $clog2(MAX_TILE_ROWS),
+    parameter integer ROW_CNT_W     = $clog2(MAX_TILE_ROWS + 1),
+    parameter integer TK_W          = 8,
+    parameter integer TM_W          = 8,
+    parameter integer TP_W          = 8,
+    parameter integer M0_W          = 16,
+    parameter integer SHIFT_W       = 5,
+    parameter integer EGRESS_FIFO_D = 3,
+    parameter integer AXIL_AW       = 6,
+    parameter integer AXIL_DW       = 32,
+    parameter integer USE_OP_ISOL   = 0
+) (
+    // Clocks and Resets
+    input  wire                   clk,
+    input  wire                   rst_n,
+
+    // Control / Handshake (AXI4-Lite Slave & AXI4-Stream Ingress/Egress)
+    input  wire                   s_axil_awvalid,
+    output wire                   s_axil_awready,
+    input  wire                   s_axil_wvalid,
+    output wire                   s_axil_wready,
+    output wire                   s_axil_bvalid,
+    input  wire                   s_axil_bready,
+    input  wire                   s_axil_arvalid,
+    output wire                   s_axil_arready,
+    output wire                   s_axil_rvalid,
+    input  wire                   s_axil_rready,
+    input  wire                   s_axis_act_tvalid,
+    input  wire                   s_axis_act_tlast,
+    output wire                   s_axis_act_tready,
+    input  wire                   s_axis_w_tvalid,
+    input  wire                   s_axis_w_tlast,
+    input  wire                   s_axis_w_tuser,
+    output wire                   s_axis_w_tready,
+    output wire                   m_axis_out_tvalid,
+    output wire                   m_axis_out_tlast,
+    input  wire                   m_axis_out_tready,
+
+    // Data Inputs
+    input  wire [AXIL_AW-1:0]     s_axil_awaddr,
+    input  wire [AXIL_DW-1:0]     s_axil_wdata,
+    input  wire [(AXIL_DW/8)-1:0] s_axil_wstrb,
+    input  wire [AXIL_AW-1:0]     s_axil_araddr,
+    input  wire [N*DATA_W-1:0]    s_axis_act_tdata,
+    input  wire [N*DATA_W-1:0]    s_axis_w_tdata,
+
+    // Data Outputs
+    output wire [AXIL_DW-1:0]     s_axil_rdata,
+    output wire [N*DATA_W-1:0]    m_axis_out_tdata,
+
+    // Status / Error / Interrupt Outputs
+    output wire [1:0]             s_axil_bresp,
+    output wire [1:0]             s_axil_rresp,
+    output wire                   done_irq,
+    output wire                   busy_flag
+);
+
+    // ------------------------------------------------------------------------
+    // Parameters & Localparams
+    // ------------------------------------------------------------------------
+    localparam integer           ACT_LANE_W    = DATA_W + 2;
+    localparam [N*ACC_W-1:0]     PSUM_TOP_ZERO = {(N * ACC_W){1'b0}};
+
+    // ------------------------------------------------------------------------
+    // Internal Signal Declarations
+    // ------------------------------------------------------------------------
+    // AXI4-Lite Register Bus (M10 <-> M11)
+    wire                       w_reg_wr_en;
+    wire [AXIL_AW-1:0]         w_reg_wr_addr;
+    wire [AXIL_DW-1:0]         w_reg_wr_data;
+    wire [(AXIL_DW/8)-1:0]     w_reg_wr_strb;
+    wire                       w_reg_rd_en;
+    wire [AXIL_AW-1:0]         w_reg_rd_addr;
+    wire [AXIL_DW-1:0]         w_reg_rd_data;
+    wire                       w_reg_wr_err;
+    wire                       w_reg_rd_err;
+
+    // Register File <-> Control FSM & PPU Configuration
+    wire                       w_start_pulse;
+    wire                       w_soft_rst;
+    wire                       w_fsm_busy;
+    wire                       w_fsm_done;
+    wire                       w_fsm_tile_done_pulse;
+    wire                       w_stall_flag;
+    wire [31:0]                w_fsm_cycle_cnt;
+    wire [31:0]                w_fsm_active_cyc_cnt;
+    wire [TK_W-1:0]            w_cfg_tk;
+    wire [ROW_CNT_W-1:0]       w_cfg_m_rows;
+    wire [TM_W-1:0]            w_cfg_tm;
+    wire [TP_W-1:0]            w_cfg_tp;
+    wire [1:0]                 w_act_mode;
+    wire                       w_bias_en;
+    wire [DATA_W-1:0]          w_out_zp;
+    wire [M0_W-1:0]            w_quant_m0;
+    wire [SHIFT_W-1:0]         w_quant_shift;
+
+    // Ingress & Sequencer Handshakes (M7 <-> M9)
+    wire                       w_fsm_act_pop;
+    wire                       w_fsm_w_pop;
+    wire                       w_load_bias_en;
+    wire                       w_act_valid;
+    wire                       w_act_last;
+    wire                       w_w_valid;
+    wire                       w_bias_done;
+    wire [N*DATA_W-1:0]        w_act_vec;
+    wire [N*DATA_W-1:0]        w_w_vec;
+    wire [N*ACC_W-1:0]         w_bias_vec;
+
+    // Unified Datapath Enable & Internal Egress Flow Control (M8 <-> M9)
+    wire                       w_datapath_en;
+    wire                       w_pipe_en;
+    wire                       w_egress_pending;
+    wire                       w_egress_ack;
+
+    // Skew, Systolic Grid, and Deskew Interconnects (M2, M3, M4)
+    wire [N-1:0]               w_load_w_ctrl;
+    wire [N-1:0]               w_swap_w_ctrl;
+    wire [N*ACT_LANE_W-1:0]    w_act_skew_din;
+    wire [N*ACT_LANE_W-1:0]    w_act_skew_dout;
+    wire [N*DATA_W-1:0]        w_grid_act_vec;
+    wire [N-1:0]               w_grid_load_w_vec;
+    wire [N-1:0]               w_grid_swap_w_vec;
+    wire [N*DATA_W-1:0]        w_grid_w_col_vec;
+    wire [N*ACC_W-1:0]         w_grid_psum_bot_vec;
+    wire [N*ACC_W-1:0]         w_deskew_out;
+
+    // Accumulator, PPU, and Egress Datapath Interconnects (M5, M6, M8, M9)
+    wire                       w_acc_valid;
+    wire                       w_acc_first_k;
+    wire                       w_acc_last_k;
+    wire                       w_acc_tlast;
+    wire [ROW_ADDR_W-1:0]      w_acc_row_idx;
+    wire                       w_ppu_valid_in;
+    wire                       w_ppu_tlast_in;
+    wire [N*ACC_W-1:0]         w_ppu_data_in;
+    wire                       w_ppu_valid_out;
+    wire                       w_ppu_tlast_out;
+    wire [N*DATA_W-1:0]        w_ppu_data_out;
+
+    // Generate Loop Index
+    genvar                     r;
+
+    // ------------------------------------------------------------------------
+    // Continuous Assignments
+    // ------------------------------------------------------------------------
+    // Live STATUS[0] busy flag exported at top level
+    assign busy_flag = w_fsm_busy;
+
+    // ------------------------------------------------------------------------
+    // Combinational & Sequential always Blocks
+    // ------------------------------------------------------------------------
+    // None (purely structural top-level integration; static latency check below)
+
+    // ------------------------------------------------------------------------
+    // Sub-Module Instantiations & generate Blocks
+    // ------------------------------------------------------------------------
+    // Pack {load_w_ctrl[r], swap_w_ctrl[r], act_vec[r]} into ACT_LANE_W-bit
+    // lanes for act_skew, and unpack aligned outputs for systolic_array_grid.
+    generate
+        for (r = 0; r < N; r = r + 1) begin : gen_act_lane
+            assign w_act_skew_din[r*ACT_LANE_W +: ACT_LANE_W] = {
+                w_load_w_ctrl[r],
+                w_swap_w_ctrl[r],
+                w_act_vec[r*DATA_W +: DATA_W]
+            };
+
+            assign w_grid_act_vec[r*DATA_W +: DATA_W] =
+                   w_act_skew_dout[r*ACT_LANE_W +: DATA_W];
+            assign w_grid_swap_w_vec[r] =
+                   w_act_skew_dout[(r*ACT_LANE_W) + DATA_W];
+            assign w_grid_load_w_vec[r] =
+                   w_act_skew_dout[(r*ACT_LANE_W) + DATA_W + 1];
+        end
+    endgenerate
+
+    // Module 10: Shared AXI4-Lite Slave Bridge
+    // TODO(M10): axi_lite_slave_if.v (owned by Member 4) is not yet in the
+    // repo. Port names below match the frozen Module 10 spec (Specs.pdf p.22);
+    // verify exact port names when Member 4 commits axi_lite_slave_if.v.
+    axi_lite_slave_if #(
+        .AXIL_AW (AXIL_AW),
+        .AXIL_DW (AXIL_DW)
+    ) u_axil_if (
+        .clk            (clk),
+        .rst_n          (rst_n),
+        .s_axil_awaddr  (s_axil_awaddr),
+        .s_axil_awvalid (s_axil_awvalid),
+        .s_axil_awready (s_axil_awready),
+        .s_axil_wdata   (s_axil_wdata),
+        .s_axil_wstrb   (s_axil_wstrb),
+        .s_axil_wvalid  (s_axil_wvalid),
+        .s_axil_wready  (s_axil_wready),
+        .s_axil_bresp   (s_axil_bresp),
+        .s_axil_bvalid  (s_axil_bvalid),
+        .s_axil_bready  (s_axil_bready),
+        .s_axil_araddr  (s_axil_araddr),
+        .s_axil_arvalid (s_axil_arvalid),
+        .s_axil_arready (s_axil_arready),
+        .s_axil_rdata   (s_axil_rdata),
+        .s_axil_rresp   (s_axil_rresp),
+        .s_axil_rvalid  (s_axil_rvalid),
+        .s_axil_rready  (s_axil_rready),
+        .reg_wr_en      (w_reg_wr_en),
+        .reg_wr_addr    (w_reg_wr_addr),
+        .reg_wr_data    (w_reg_wr_data),
+        .reg_wr_strb    (w_reg_wr_strb),
+        .reg_rd_en      (w_reg_rd_en),
+        .reg_rd_addr    (w_reg_rd_addr),
+        .reg_rd_data    (w_reg_rd_data),
+        .reg_wr_err     (w_reg_wr_err),
+        .reg_rd_err     (w_reg_rd_err)
+    );
+
+    // Module 11: Accelerator MMIO Configuration & Performance Register Bank
+    accel_reg_file #(
+        .N             (N),
+        .AXIL_AW       (AXIL_AW),
+        .AXIL_DW       (AXIL_DW),
+        .DATA_W        (DATA_W),
+        .TK_W          (TK_W),
+        .TM_W          (TM_W),
+        .TP_W          (TP_W),
+        .MAX_TILE_ROWS (MAX_TILE_ROWS),
+        .ROW_CNT_W     (ROW_CNT_W),
+        .M0_W          (M0_W),
+        .SHIFT_W       (SHIFT_W)
+    ) u_reg_file (
+        .i_clk                 (clk),
+        .i_rst_n               (rst_n),
+        .i_reg_wr_en           (w_reg_wr_en),
+        .i_reg_wr_strb         (w_reg_wr_strb),
+        .i_reg_rd_en           (w_reg_rd_en),
+        .o_reg_wr_err          (w_reg_wr_err),
+        .o_reg_rd_err          (w_reg_rd_err),
+        .i_fsm_busy            (w_fsm_busy),
+        .i_fsm_done            (w_fsm_done),
+        .i_fsm_tile_done_pulse (w_fsm_tile_done_pulse),
+        .i_stall_flag          (w_stall_flag),
+        .o_start_pulse         (w_start_pulse),
+        .o_soft_rst            (w_soft_rst),
+        .i_reg_wr_addr         (w_reg_wr_addr),
+        .i_reg_wr_data         (w_reg_wr_data),
+        .i_reg_rd_addr         (w_reg_rd_addr),
+        .i_fsm_cycle_cnt       (w_fsm_cycle_cnt),
+        .i_fsm_active_cyc_cnt  (w_fsm_active_cyc_cnt),
+        .o_reg_rd_data         (w_reg_rd_data),
+        .o_cfg_tk              (w_cfg_tk),
+        .o_cfg_m_rows          (w_cfg_m_rows),
+        .o_cfg_tm              (w_cfg_tm),
+        .o_cfg_tp              (w_cfg_tp),
+        .o_act_mode            (w_act_mode),
+        .o_bias_en             (w_bias_en),
+        .o_out_zp              (w_out_zp),
+        .o_quant_m0            (w_quant_m0),
+        .o_quant_shift         (w_quant_shift),
+        .o_done_irq            (done_irq)
+    );
+
+    // Module 9: Multi-Tile & K-Tiling Sequencer + (2*N - 1) Metadata Pipe
+    control_fsm #(
+        .N             (N),
+        .TK_W          (TK_W),
+        .TM_W          (TM_W),
+        .TP_W          (TP_W),
+        .MAX_TILE_ROWS (MAX_TILE_ROWS),
+        .ROW_ADDR_W    (ROW_ADDR_W),
+        .ROW_CNT_W     (ROW_CNT_W)
+    ) u_fsm (
+        .i_clk             (clk),
+        .i_rst_n           (rst_n),
+        .i_soft_rst        (w_soft_rst),
+        .i_start_pulse     (w_start_pulse),
+        .i_bias_en         (w_bias_en),
+        .i_act_valid       (w_act_valid),
+        .i_act_last        (w_act_last),
+        .i_w_valid         (w_w_valid),
+        .i_bias_done       (w_bias_done),
+        .i_pipe_en         (w_pipe_en),
+        .i_egress_pending  (w_egress_pending),
+        .o_datapath_en     (w_datapath_en),
+        .o_fsm_act_pop     (w_fsm_act_pop),
+        .o_fsm_w_pop       (w_fsm_w_pop),
+        .o_load_bias_en    (w_load_bias_en),
+        .o_load_w_ctrl     (w_load_w_ctrl),
+        .o_swap_w_ctrl     (w_swap_w_ctrl),
+        .o_acc_valid       (w_acc_valid),
+        .o_acc_first_k     (w_acc_first_k),
+        .o_acc_last_k      (w_acc_last_k),
+        .o_acc_tlast       (w_acc_tlast),
+        .o_egress_ack      (w_egress_ack),
+        .i_cfg_tk          (w_cfg_tk),
+        .i_cfg_m_rows      (w_cfg_m_rows),
+        .i_cfg_tm          (w_cfg_tm),
+        .i_cfg_tp          (w_cfg_tp),
+        .o_acc_row_idx     (w_acc_row_idx),
+        .o_busy            (w_fsm_busy),
+        .o_done            (w_fsm_done),
+        .o_tile_done_pulse (w_fsm_tile_done_pulse),
+        .o_stall_flag      (w_stall_flag),
+        .o_cycle_cnt       (w_fsm_cycle_cnt),
+        .o_active_cyc_cnt  (w_fsm_active_cyc_cnt)
+    );
+
+    // Module 7: Dual-Channel AXI4-Stream Ingress & 4-Beat Bias Collector
+    axi_stream_slave_if #(
+        .N      (N),
+        .DATA_W (DATA_W),
+        .ACC_W  (ACC_W)
+    ) u_axis_slave (
+        .i_clk               (clk),
+        .i_rst_n             (rst_n),
+        .i_soft_rst          (w_soft_rst),
+        .i_bias_en           (w_bias_en),
+        .i_s_axis_act_tvalid (s_axis_act_tvalid),
+        .i_s_axis_act_tlast  (s_axis_act_tlast),
+        .o_s_axis_act_tready (s_axis_act_tready),
+        .i_s_axis_w_tvalid   (s_axis_w_tvalid),
+        .i_s_axis_w_tlast    (s_axis_w_tlast),
+        .i_s_axis_w_tuser    (s_axis_w_tuser),
+        .o_s_axis_w_tready   (s_axis_w_tready),
+        .i_fsm_act_pop       (w_fsm_act_pop),
+        .i_fsm_w_pop         (w_fsm_w_pop),
+        .i_load_bias_en      (w_load_bias_en),
+        .o_act_valid         (w_act_valid),
+        .o_act_last          (w_act_last),
+        .o_w_valid           (w_w_valid),
+        /* verilator lint_off PINCONNECTEMPTY */
+        .o_w_last            (/* unconnected */),
+        /* verilator lint_on PINCONNECTEMPTY */
+        .o_bias_done         (w_bias_done),
+        .i_s_axis_act_tdata  (s_axis_act_tdata),
+        .i_s_axis_w_tdata    (s_axis_w_tdata),
+        .o_act_vec           (w_act_vec),
+        .o_w_vec             (w_w_vec),
+        .o_bias_vec          (w_bias_vec)
+    );
+
+    // Module 3 (Activation + Control Skew): Delays lane r by r active cycles
+    skew_unit #(
+        .N      (N),
+        .LANE_W (ACT_LANE_W)
+    ) u_act_skew (
+        .i_clk         (clk),
+        .i_rst_n       (rst_n),
+        .i_datapath_en (w_datapath_en),
+        .i_din_vec     (w_act_skew_din),
+        .o_dout_vec    (w_act_skew_dout)
+    );
+
+    // Module 3 (Weight Column Skew): Delays column c by c active cycles
+    skew_unit #(
+        .N      (N),
+        .LANE_W (DATA_W)
+    ) u_w_skew (
+        .i_clk         (clk),
+        .i_rst_n       (rst_n),
+        .i_datapath_en (w_datapath_en),
+        .i_din_vec     (w_w_vec),
+        .o_dout_vec    (w_grid_w_col_vec)
+    );
+
+    // Module 2: N x N Weight-Stationary Systolic Array Grid (Modules 1 x N^2)
+    systolic_array_grid #(
+        .N           (N),
+        .DATA_W      (DATA_W),
+        .ACC_W       (ACC_W),
+        .USE_OP_ISOL (USE_OP_ISOL)
+    ) u_grid (
+        .i_clk          (clk),
+        .i_rst_n        (rst_n),
+        .i_datapath_en  (w_datapath_en),
+        .i_swap_w_vec   (w_grid_swap_w_vec),
+        .i_load_w_vec   (w_grid_load_w_vec),
+        .i_act_vec      (w_grid_act_vec),
+        .i_w_col_vec    (w_grid_w_col_vec),
+        .i_psum_top_vec (PSUM_TOP_ZERO),
+        .o_psum_bot_vec (w_grid_psum_bot_vec)
+    );
+
+    // Module 4: Output Deskew Unit (aligns columns in 2*N - 1 active cycles)
+    deskew_unit #(
+        .N     (N),
+        .ACC_W (ACC_W)
+    ) u_deskew (
+        .i_clk         (clk),
+        .i_rst_n       (rst_n),
+        .i_datapath_en (w_datapath_en),
+        .i_din_vec     (w_grid_psum_bot_vec),
+        .o_dout_vec    (w_deskew_out)
+    );
+
+    // Module 5: K-Tiling Accumulator & Bias Adder
+    accum_bank #(
+        .N             (N),
+        .ACC_W         (ACC_W),
+        .MAX_TILE_ROWS (MAX_TILE_ROWS),
+        .ROW_ADDR_W    (ROW_ADDR_W)
+    ) u_accum (
+        .i_clk           (clk),
+        .i_rst_n         (rst_n),
+        .i_datapath_en   (w_datapath_en),
+        .i_valid_in      (w_acc_valid),
+        .i_tlast_in      (w_acc_tlast),
+        .i_is_first_k    (w_acc_first_k),
+        .i_is_last_k     (w_acc_last_k),
+        .i_bias_en       (w_bias_en),
+        .o_ppu_valid_out (w_ppu_valid_in),
+        .o_ppu_tlast_out (w_ppu_tlast_in),
+        .i_row_idx       (w_acc_row_idx),
+        .i_deskew_in     (w_deskew_out),
+        .i_bias_in       (w_bias_vec),
+        .o_ppu_data_out  (w_ppu_data_in)
+    );
+
+    // Module 6: Fused 2-Stage Vector Post-Processing Unit
+    ppu_vector #(
+        .N       (N),
+        .DATA_W  (DATA_W),
+        .ACC_W   (ACC_W),
+        .M0_W    (M0_W),
+        .SHIFT_W (SHIFT_W)
+    ) u_ppu (
+        .clk         (clk),
+        .rst_n       (rst_n),
+        .datapath_en (w_datapath_en),
+        .valid_in    (w_ppu_valid_in),
+        .tlast_in    (w_ppu_tlast_in),
+        .din_vec     (w_ppu_data_in),
+        .act_mode    (w_act_mode),
+        .out_zp      (w_out_zp),
+        .quant_m0    (w_quant_m0),
+        .quant_shift (w_quant_shift),
+        .valid_out   (w_ppu_valid_out),
+        .tlast_out   (w_ppu_tlast_out),
+        .dout_vec    (w_ppu_data_out)
+    );
+
+    // Module 8: Standalone AXI4-Stream Egress Skid FIFO & Registered pipe_en
+    axi_stream_master_if #(
+        .N             (N),
+        .DATA_W        (DATA_W),
+        .EGRESS_FIFO_D (EGRESS_FIFO_D)
+    ) u_axis_master (
+        .i_clk            (clk),
+        .i_rst_n          (rst_n),
+        .i_soft_rst       (w_soft_rst),
+        .i_datapath_en    (w_datapath_en),
+        .i_ppu_valid_in   (w_ppu_valid_out),
+        .i_ppu_tlast_in   (w_ppu_tlast_out),
+        .i_m_axis_tready  (m_axis_out_tready),
+        .i_egress_ack     (w_egress_ack),
+        .o_m_axis_tvalid  (m_axis_out_tvalid),
+        .o_m_axis_tlast   (m_axis_out_tlast),
+        .o_pipe_en        (w_pipe_en),
+        .o_egress_pending (w_egress_pending),
+        .i_ppu_data_in    (w_ppu_data_out),
+        .o_m_axis_tdata   (m_axis_out_tdata)
+    );
+
+    // Simulation/Elaboration check: deskew latency must equal FSM metadata depth
+    // synthesis translate_off
+    initial begin
+        if (u_deskew.LATENCY != u_fsm.META_DEPTH) begin
+            $fatal(1, "systolic_accelerator_top: LATENCY (%0d) != META_DEPTH (%0d)",
+                   u_deskew.LATENCY, u_fsm.META_DEPTH);
+        end
+    end
+    // synthesis translate_on
+
+// ------------------------------------------------------------------------
+// endmodule & Nettype Restore
+// ------------------------------------------------------------------------
+endmodule
+`default_nettype wire
