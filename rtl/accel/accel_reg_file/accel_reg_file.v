@@ -116,6 +116,11 @@ module accel_reg_file #(
     wire               w_done_clr_wr;
     wire               w_status_rd;
 
+    // Lint sink: reserved write bits that are intentionally unused
+    /* verilator lint_off UNUSED */
+    wire               w_unused_reserved_bits;
+    /* verilator lint_on UNUSED */
+
     // ------------------------------------------------------------------------
     // Continuous Assignments
     // ------------------------------------------------------------------------
@@ -142,6 +147,11 @@ module accel_reg_file #(
                                i_reg_wr_strb[0] && i_reg_wr_data[2];
     assign w_status_rd       = i_reg_rd_en && !o_reg_rd_err &&
                                (i_reg_rd_addr == ADDR_STATUS);
+
+    // Reserved bits read as 0 and are ignored on write (Specs.pdf Sec. 2.4):
+    //   i_reg_wr_strb[3]     : byte lane 3 (data[31:24]) maps to no register field
+    //   i_reg_wr_data[31:21] : above QUANT_CFG.quant_shift[20:16]; reserved in all regs
+    assign w_unused_reserved_bits = &{1'b0, i_reg_wr_strb[3], i_reg_wr_data[31:21]};
 
     // ------------------------------------------------------------------------
     // Combinational Always Blocks
@@ -254,7 +264,8 @@ module accel_reg_file #(
                 r_status_done <= 1'b1;
             end
 
-            // Sticky STATUS[3] (tile_done): set on tile_done_pulse, clr on STATUS read/start/soft_rst
+            // Sticky STATUS[3] (tile_done): set on tile_done_pulse,
+            // cleared on STATUS read/start/soft_rst
             if (w_soft_rst_wr || w_start_wr) begin
                 r_status_tile_done <= 1'b0;
             end else if (i_fsm_tile_done_pulse) begin
