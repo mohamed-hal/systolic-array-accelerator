@@ -1,226 +1,249 @@
+// ============================================================================
+// Project      : 2D Systolic Array AI Accelerator (IEEE CASS Track 8)
+// Module       : spi_reg_file
+// Author       : Member_7
+// Created      : 2026-12-03
+// Description  : AXI-Lite-facing SPI register file (CTRL/STATUS/DIV/TX/RX) with
+//                WSTRB byte-merge, address-decode error flags, FIFO strobes,
+//                and a sticky RX overrun flag
+// Clock Domain : i_clk
+// Reset Type   : Synchronous active-low (i_rst_n)
+// ============================================================================
+
+`timescale 1ns / 1ps
+`default_nettype none
+
+// ------------------------------------------------------------------------
+// Module Declaration & Port List
+// ------------------------------------------------------------------------
 module spi_reg_file #(
     parameter AXIL_AW = 6,
     parameter AXIL_DW = 32,
     parameter DIV_W   = 16,
     parameter SPI_W   = 8
 ) (
-    input  wire                   clk,
-    input  wire                   rst_n,
+    // Clocks and Resets
+    input  wire                      i_clk,
+    input  wire                      i_rst_n,
 
-    // Register write bus from shared axi_lite_slave_if (M10)
-    input  wire                   reg_wr_en,
-    input  wire [AXIL_AW-1:0]     reg_wr_addr,
-    input  wire [AXIL_DW-1:0]     reg_wr_data,
-    input  wire [(AXIL_DW/8)-1:0] reg_wr_strb,
+    // Control / Handshake
+    // Bus side (from axi_lite_slave_if, M10)
+    input  wire                      i_reg_wr_en,
+    input  wire                      i_reg_rd_en,
+    output wire                      o_reg_wr_err,       // combinational
+    output wire                      o_reg_rd_err,       // combinational
+    // Core side (M13)
+    input  wire                      i_core_rx_done,     // 1-cycle pulse from core
+    // FIFO strobes
+    output wire                      o_tx_push,
+    output wire                      o_rx_pop,
 
-    // Register read bus & SLVERR flags to/from axi_lite_slave_if (M10)
-    input  wire                   reg_rd_en,
-    input  wire [AXIL_AW-1:0]     reg_rd_addr,
-    output reg  [AXIL_DW-1:0]     reg_rd_data,
-    output reg                    reg_wr_err,
-    output reg                    reg_rd_err,
+    // Data Inputs
+    input  wire [AXIL_AW-1:0]        i_reg_wr_addr,
+    input  wire [AXIL_DW-1:0]        i_reg_wr_data,
+    input  wire [AXIL_DW/8-1:0]      i_reg_wr_strb,
+    input  wire [AXIL_AW-1:0]        i_reg_rd_addr,
+    input  wire [SPI_W-1:0]          i_rx_fifo_data,     // FWFT head of RX FIFO
 
-    // Live FIFO & SPI core status from M13 & M14
-    input  wire                   tx_full,
-    input  wire                   tx_empty,
-    input  wire                   rx_full,
-    input  wire                   rx_empty,
-    input  wire [SPI_W-1:0]       rx_fifo_data,
-    input  wire                   core_busy,
-    input  wire                   core_rx_done,
+    // Data Outputs
+    output reg  [AXIL_DW-1:0]        o_reg_rd_data,      // combinational
+    output wire [SPI_W-1:0]          o_tx_push_data,
 
-    // 1-cycle FIFO strobes to M14 (TX & RX FIFOs)
-    output reg                    tx_push,
-    output wire [SPI_W-1:0]       tx_push_data,
-    output reg                    rx_pop,
+    // Configuration Outputs
+    output wire                      o_cfg_cpol,
+    output wire                      o_cfg_cpha,
+    output wire [1:0]                o_cfg_dly,
+    output wire [DIV_W-1:0]          o_cfg_div,
+    output wire                      o_spi_irq_en,
+    output wire                      o_spi_cs_n,
+    output wire                      o_aux_dc,
+    output wire                      o_aux_rst_n,
 
-    // Configuration, IRQ status/mask & external pin controls
-    output reg                    cfg_cpol,
-    output reg                    cfg_cpha,
-    output reg  [1:0]             cfg_dly,
-    output reg  [DIV_W-1:0]       cfg_div,
-    output reg                    spi_irq_en,
-    output reg                    rx_overrun,
-    output reg                    spi_cs_n,
-    output reg                    aux_dc,
-    output reg                    aux_rst_n
+    // Status (live flags from FIFOs (M14) and core (M13))
+    input  wire                      i_tx_full,
+    input  wire                      i_tx_empty,
+    input  wire                      i_rx_full,
+    input  wire                      i_rx_empty,
+    input  wire                      i_core_busy,
+    // Sticky overrun level (used by M16 to build spi_irq)
+    output wire                      o_rx_overrun
 );
 
     // ------------------------------------------------------------------------
-    // Register Address Map (Section 4.1)
+    // Parameters & Localparams
     // ------------------------------------------------------------------------
-    localparam [AXIL_AW-1:0] ADDR_SPI_CTRL    = 6'h00;
-    localparam [AXIL_AW-1:0] ADDR_SPI_STATUS  = 6'h04;
-    localparam [AXIL_AW-1:0] ADDR_SPI_CLK_DIV = 6'h08;
-    localparam [AXIL_AW-1:0] ADDR_SPI_TX_DATA = 6'h0C;
-    localparam [AXIL_AW-1:0] ADDR_SPI_RX_DATA = 6'h10;
+    // Register map
+    localparam [AXIL_AW-1:0] ADDR_CTRL   = 'h00;
+    localparam [AXIL_AW-1:0] ADDR_STATUS = 'h04;
+    localparam [AXIL_AW-1:0] ADDR_DIV    = 'h08;
+    localparam [AXIL_AW-1:0] ADDR_TX     = 'h0C;
+    localparam [AXIL_AW-1:0] ADDR_RX     = 'h10;
 
-    // Default clk_div = 124 (200 kHz @ 50 MHz for SD/TF Card wake-up)
-    localparam integer       RST_DIV_INT = 124;
-    localparam [DIV_W-1:0]   RST_CLK_DIV = RST_DIV_INT[DIV_W-1:0];
-
-    // Silence intentional unused upper AXI-Lite data/strobe bits in Verilator -Wall
-    /* verilator lint_off UNUSED */
-    wire unused_axil_bits = &{1'b0, reg_wr_data[AXIL_DW-1:DIV_W], reg_wr_strb[(AXIL_DW/8)-1:2]};
-    /* verilator lint_on UNUSED */
+    // Reset values
+    localparam [7:0]         CTRL_RST    = 8'b0000_0101; // cs_n=1, aux_rst_n=1
+    localparam [DIV_W-1:0]   DIV_RST     = 124;
 
     // ------------------------------------------------------------------------
-    // Merged Post-WSTRB Candidate Value for SPI_CLK_DIV (0x08)
+    // Internal Signal Declarations
     // ------------------------------------------------------------------------
-    wire [DIV_W-1:0] next_clk_div;
-    assign next_clk_div[7:0]       = reg_wr_strb[0] ? reg_wr_data[7:0]       : cfg_div[7:0];
-    assign next_clk_div[DIV_W-1:8] = reg_wr_strb[1] ? reg_wr_data[DIV_W-1:8] : cfg_div[DIV_W-1:8];
+    // State Registers
+    reg  [7:0]                  r_ctrl;
+    reg  [DIV_W-1:0]            r_div;
+    reg                         r_rx_overrun;
 
-    wire clk_div_zero = (next_clk_div == {DIV_W{1'b0}});
+    // Write Strobe Mask (combinational)
+    reg  [AXIL_DW-1:0]          c_wmask;
+    integer                     b;
 
-    // TX FIFO write data directly maps lower byte of write bus
-    assign tx_push_data = reg_wr_data[SPI_W-1:0];
+    // Write Address Decode
+    wire                        w_wr_ctrl;
+    wire                        w_wr_status;
+    wire                        w_wr_div;
+    wire                        w_wr_tx;
+    wire                        w_wr_rx;
+    wire                        w_wr_known;
+
+    // Read Address Decode
+    wire                        w_rd_ctrl;
+    wire                        w_rd_status;
+    wire                        w_rd_div;
+    wire                        w_rd_tx;
+    wire                        w_rd_rx;
+    wire                        w_rd_known;
+
+    // WSTRB Byte-Merge
+    wire [7:0]                  w_ctrl_merged;
+    wire [AXIL_DW-1:0]          w_div_ext;
+    wire [AXIL_DW-1:0]          w_div_merged_w;
+    wire [DIV_W-1:0]            w_div_merged;
+
+    // Write-Side Checks and Strobes
+    wire                        w_div_zero_wr;
+    wire                        w_tx_attempt;
+    wire                        w_tx_full_err;
+
+    // Sticky Overrun / Status
+    wire                        w_status_rd;
+    wire                        w_overrun_set;
+    wire [6:0]                  w_status_bits;
 
     // ------------------------------------------------------------------------
-    // Combinational Write Validation (SLVERR) & TX FIFO Push Strobe
+    // Continuous Assignments
     // ------------------------------------------------------------------------
-    always @(*) begin
-        reg_wr_err = 1'b0;
-        tx_push    = 1'b0;
+    // Address decode (write and read are decoded independently)
+    assign w_wr_ctrl   = (i_reg_wr_addr == ADDR_CTRL);
+    assign w_wr_status = (i_reg_wr_addr == ADDR_STATUS);
+    assign w_wr_div    = (i_reg_wr_addr == ADDR_DIV);
+    assign w_wr_tx     = (i_reg_wr_addr == ADDR_TX);
+    assign w_wr_rx     = (i_reg_wr_addr == ADDR_RX);
+    assign w_wr_known  = w_wr_ctrl | w_wr_status | w_wr_div | w_wr_tx | w_wr_rx;
 
-        if (reg_wr_en) begin
-            case (reg_wr_addr)
-                ADDR_SPI_CTRL: begin
-                    reg_wr_err = 1'b0;
-                end
+    assign w_rd_ctrl   = (i_reg_rd_addr == ADDR_CTRL);
+    assign w_rd_status = (i_reg_rd_addr == ADDR_STATUS);
+    assign w_rd_div    = (i_reg_rd_addr == ADDR_DIV);
+    assign w_rd_tx     = (i_reg_rd_addr == ADDR_TX);
+    assign w_rd_rx     = (i_reg_rd_addr == ADDR_RX);
+    assign w_rd_known  = w_rd_ctrl | w_rd_status | w_rd_div | w_rd_tx | w_rd_rx;
 
-                ADDR_SPI_CLK_DIV: begin
-                    if (clk_div_zero) begin
-                        reg_wr_err = 1'b1;
-                    end
-                end
+    // WSTRB byte-merge: bytes with strobe=0 keep their old value
+    assign w_ctrl_merged  = (r_ctrl & ~c_wmask[7:0]) | (i_reg_wr_data[7:0] & c_wmask[7:0]);
 
-                ADDR_SPI_TX_DATA: begin
-                    if (tx_full) begin
-                        reg_wr_err = 1'b1;
-                    end else if (reg_wr_strb[0]) begin
-                        tx_push = 1'b1;
-                    end
-                end
+    // Merge on the full 32-bit word, then take the DIV_W low bits (DIV_W <= 32)
+    assign w_div_ext      = {{(AXIL_DW-DIV_W){1'b0}}, r_div};
+    assign w_div_merged_w = (w_div_ext & ~c_wmask) | (i_reg_wr_data & c_wmask);
+    assign w_div_merged   = w_div_merged_w[DIV_W-1:0];
 
-                default: begin
-                    // SPI_STATUS (RO), SPI_RX_DATA (RO), undefined or unaligned
-                    reg_wr_err = 1'b1;
-                end
-            endcase
+    // Write-side checks and strobes
+    assign w_div_zero_wr  = i_reg_wr_en & w_wr_div & (w_div_merged == {DIV_W{1'b0}});
+    assign w_tx_attempt   = i_reg_wr_en & w_wr_tx & i_reg_wr_strb[0]; // byte lane 0 required
+    assign w_tx_full_err  = w_tx_attempt & i_tx_full;
+
+    // Bus error responses
+    assign o_reg_wr_err   = i_reg_wr_en & ( ~w_wr_known     // undefined address
+                                          |  w_wr_status    // read-only
+                                          |  w_wr_rx        // read-only
+                                          |  w_div_zero_wr  // clk_div == 0
+                                          |  w_tx_full_err );// TX FIFO full
+
+    assign o_reg_rd_err   = i_reg_rd_en & ( ~w_rd_known                // undefined address
+                                          |  w_rd_tx                   // write-only
+                                          | (w_rd_rx & i_rx_empty) );  // RX FIFO empty
+
+    // FIFO strobes
+    assign o_tx_push      = w_tx_attempt & ~i_tx_full;
+    assign o_tx_push_data = i_reg_wr_data[SPI_W-1:0];
+    assign o_rx_pop       = i_reg_rd_en & w_rd_rx & ~i_rx_empty;
+
+    // Sticky overrun control terms
+    assign w_status_rd    = i_reg_rd_en & w_rd_status;
+    assign w_overrun_set  = i_core_rx_done & i_rx_full;
+
+    // Read mux status word (value seen before the sticky clear)
+    assign w_status_bits  = { (i_core_busy | ~i_tx_empty),  // [6] busy
+                              i_tx_full,                    // [5]
+                              r_rx_overrun,                 // [4]
+                              2'b00,                        // [3:2] reserved
+                              i_tx_empty,                   // [1]
+                              ~i_rx_empty };                // [0] rx_valid
+
+    // Outputs straight from the config bits
+    assign o_spi_cs_n     = r_ctrl[0];
+    assign o_aux_dc       = r_ctrl[1];
+    assign o_aux_rst_n    = r_ctrl[2];
+    assign o_cfg_cpol     = r_ctrl[3];
+    assign o_cfg_cpha     = r_ctrl[4];
+    assign o_cfg_dly      = r_ctrl[6:5];
+    assign o_spi_irq_en   = r_ctrl[7];
+    assign o_cfg_div      = r_div;
+    assign o_rx_overrun   = r_rx_overrun;
+
+    // ------------------------------------------------------------------------
+    // Combinational & Sequential always Blocks
+    // ------------------------------------------------------------------------
+    // Combinational: expand per-byte WSTRB into a per-bit write mask
+    always @* begin
+        for (b = 0; b < AXIL_DW/8; b = b + 1)
+            c_wmask[b*8 +: 8] = {8{i_reg_wr_strb[b]}};
+    end
+
+    // Sequential: config registers + sticky rx_overrun
+    always @(posedge i_clk) begin
+        if (!i_rst_n) begin
+            r_ctrl       <= CTRL_RST;
+            r_div        <= DIV_RST;
+            r_rx_overrun <= 1'b0;
+        end else begin
+            if (i_reg_wr_en && w_wr_ctrl)
+                r_ctrl <= w_ctrl_merged;
+
+            if (i_reg_wr_en && w_wr_div && !w_div_zero_wr)
+                r_div <= w_div_merged;
+
+            // set wins over clear in the same cycle (an overrun is never lost)
+            if (w_overrun_set)
+                r_rx_overrun <= 1'b1;
+            else if (w_status_rd)
+                r_rx_overrun <= 1'b0;
         end
     end
 
-    // ------------------------------------------------------------------------
-    // Combinational Readback Mux, SLVERR & RX FIFO Pop Strobe
-    // ------------------------------------------------------------------------
-    always @(*) begin
-        reg_rd_data = {AXIL_DW{1'b0}};
-        reg_rd_err  = 1'b0;
-        rx_pop      = 1'b0;
-
-        case (reg_rd_addr)
-            ADDR_SPI_CTRL: begin
-                reg_rd_data = {
-                    {(AXIL_DW-8){1'b0}},
-                    spi_irq_en,
-                    cfg_dly,
-                    cfg_cpha,
-                    cfg_cpol,
-                    aux_rst_n,
-                    aux_dc,
-                    spi_cs_n
-                };
-            end
-
-            ADDR_SPI_STATUS: begin
-                reg_rd_data = {
-                    {(AXIL_DW-7){1'b0}},
-                    (core_busy | ~tx_empty), // [6] busy
-                    tx_full,                 // [5] tx_full
-                    rx_overrun,              // [4] rx_overrun (sticky)
-                    2'b00,                   // [3:2] reserved
-                    tx_empty,                // [1] tx_empty
-                    ~rx_empty                // [0] rx_valid
-                };
-            end
-
-            ADDR_SPI_CLK_DIV: begin
-                reg_rd_data = {
-                    {(AXIL_DW-DIV_W){1'b0}},
-                    cfg_div
-                };
-            end
-
-            ADDR_SPI_RX_DATA: begin
-                if (rx_empty) begin
-                    reg_rd_data = {AXIL_DW{1'b0}};
-                    reg_rd_err  = reg_rd_en;
-                end else begin
-                    reg_rd_data = {
-                        {(AXIL_DW-SPI_W){1'b0}},
-                        rx_fifo_data
-                    };
-                    rx_pop = reg_rd_en;
-                end
-            end
-
-            default: begin
-                // SPI_TX_DATA (WO), undefined or unaligned
-                reg_rd_data = {AXIL_DW{1'b0}};
-                reg_rd_err  = reg_rd_en;
-            end
+    // Combinational: read mux (value seen before the sticky clear)
+    always @* begin
+        o_reg_rd_data = {AXIL_DW{1'b0}};
+        case (i_reg_rd_addr)
+            ADDR_CTRL:   o_reg_rd_data[7:0]       = r_ctrl;
+            ADDR_STATUS: o_reg_rd_data[6:0]       = w_status_bits;
+            ADDR_DIV:    o_reg_rd_data[DIV_W-1:0] = r_div;
+            ADDR_RX:     o_reg_rd_data[SPI_W-1:0] = i_rx_empty ? {SPI_W{1'b0}}
+                                                               : i_rx_fifo_data;
+            default:     o_reg_rd_data            = {AXIL_DW{1'b0}};
         endcase
     end
 
     // ------------------------------------------------------------------------
-    // Synchronous Register Storage & Sticky rx_overrun Flag
+    // Sub-Module Instantiations & generate Blocks
     // ------------------------------------------------------------------------
-    always @(posedge clk) begin
-        if (!rst_n) begin
-            spi_cs_n   <= 1'b1;
-            aux_dc     <= 1'b0;
-            aux_rst_n  <= 1'b1;
-            cfg_cpol   <= 1'b0;
-            cfg_cpha   <= 1'b0;
-            cfg_dly    <= 2'b00;
-            spi_irq_en <= 1'b0;
-            cfg_div    <= RST_CLK_DIV;
-            rx_overrun <= 1'b0;
-        end else begin
-            // Commit writes only when valid (no SLVERR)
-            if (reg_wr_en && !reg_wr_err) begin
-                case (reg_wr_addr)
-                    ADDR_SPI_CTRL: begin
-                        if (reg_wr_strb[0]) begin
-                            spi_cs_n   <= reg_wr_data[0];
-                            aux_dc     <= reg_wr_data[1];
-                            aux_rst_n  <= reg_wr_data[2];
-                            cfg_cpol   <= reg_wr_data[3];
-                            cfg_cpha   <= reg_wr_data[4];
-                            cfg_dly    <= reg_wr_data[6:5];
-                            spi_irq_en <= reg_wr_data[7];
-                        end
-                    end
-
-                    ADDR_SPI_CLK_DIV: begin
-                        cfg_div <= next_clk_div;
-                    end
-
-                    default: begin
-                        // SPI_TX_DATA handled via combinational tx_push strobe
-                    end
-                endcase
-            end
-
-            // Sticky rx_overrun: set on RX overflow, clear on SPI_STATUS read
-            // (new overrun takes priority over simultaneous read-clear)
-            if (core_rx_done && rx_full) begin
-                rx_overrun <= 1'b1;
-            end else if (reg_rd_en && (reg_rd_addr == ADDR_SPI_STATUS)) begin
-                rx_overrun <= 1'b0;
-            end
-        end
-    end
+    // (none)
 
 endmodule
+`default_nettype wire

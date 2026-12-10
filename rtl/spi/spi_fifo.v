@@ -1,76 +1,103 @@
+// ============================================================================
+// Project      : 2D Systolic Array AI Accelerator (IEEE CASS Track 8)
+// Module       : spi_fifo
+// Author       : Member_7
+// Created      : 2026-12-03
+// Description  : Parameterized synchronous SPI FIFO (default depth 8) with
+//                synchronous flush, occupancy count, and combinational read
+// Clock Domain : i_clk
+// Reset Type   : Synchronous active-low (i_rst_n), plus synchronous i_flush
+// ============================================================================
+
+`timescale 1ns / 1ps
+`default_nettype none
+
+// ------------------------------------------------------------------------
+// Module Declaration & Port List
+// ------------------------------------------------------------------------
 module spi_fifo #(
-    parameter DATA_W = 8,
-    parameter DEPTH  = 8,
-    parameter PTR_W  = $clog2(DEPTH)
+    parameter integer DATA_W = 8,
+    parameter integer DEPTH  = 8,
+    parameter integer PTR_W  = $clog2(DEPTH)
 ) (
-    input  wire              clk,
-    input  wire              rst_n,
-    input  wire              flush,
-    input  wire              wr_en,
-    input  wire [DATA_W-1:0] wr_data,
-    input  wire              rd_en,
-    output wire [DATA_W-1:0] rd_data,
-    output wire              full,
-    output wire              empty,
-    output reg  [PTR_W:0]    count
+    // Clocks and Resets
+    input  wire                 i_clk,
+    input  wire                 i_rst_n,
+
+    // Control / Handshake
+    input  wire                 i_flush,
+    input  wire                 i_wr_en,
+    input  wire                 i_rd_en,
+    output wire                 o_full,
+    output wire                 o_empty,
+
+    // Data Interfaces
+    input  wire [DATA_W-1:0]    i_wr_data,
+    output wire [DATA_W-1:0]    o_rd_data,
+
+    // Status
+    output reg  [PTR_W:0]       o_count
 );
 
-    // Width-matched constants (Verilator -Wall lint-clean)
-    localparam integer     LAST_PTR_INT = DEPTH - 1;
-    localparam [PTR_W-1:0] LAST_PTR     = LAST_PTR_INT[PTR_W-1:0];
-    localparam [PTR_W-1:0] ZERO_PTR     = {PTR_W{1'b0}};
-    localparam [PTR_W-1:0] ONE_PTR      = {{(PTR_W-1){1'b0}}, 1'b1};
+    // ------------------------------------------------------------------------
+    // Parameters & Localparams
+    // ------------------------------------------------------------------------
+    // (none - see parameter list in module header)
 
-    localparam [PTR_W:0]   DEPTH_CNT    = DEPTH[PTR_W:0];
-    localparam [PTR_W:0]   ZERO_CNT     = {(PTR_W+1){1'b0}};
-    localparam [PTR_W:0]   ONE_CNT      = {{PTR_W{1'b0}}, 1'b1};
+    // ------------------------------------------------------------------------
+    // Internal Signal Declarations
+    // ------------------------------------------------------------------------
+    // Datapath Registers
+    reg  [DATA_W-1:0]           r_mem [0:DEPTH-1];
+    reg  [PTR_W-1:0]            r_wr_ptr;
+    reg  [PTR_W-1:0]            r_rd_ptr;
 
-    // Circular register storage & pointers
-    reg [DATA_W-1:0] mem [0:DEPTH-1];
-    reg [PTR_W-1:0]  wr_ptr;
-    reg [PTR_W-1:0]  rd_ptr;
+    // Handshake Qualifiers
+    wire                        w_do_rd;
+    wire                        w_do_wr;
 
-    // Status flags & combinational FWFT head readout
-    assign full    = (count == DEPTH_CNT);
-    assign empty   = (count == ZERO_CNT);
-    assign rd_data = mem[rd_ptr];
+    // ------------------------------------------------------------------------
+    // Continuous Assignments
+    // ------------------------------------------------------------------------
+    // Qualified read/write requests (write allowed when full only if reading)
+    assign w_do_rd   = i_rd_en && !o_empty;
+    assign w_do_wr   = i_wr_en && (!o_full || w_do_rd);
 
-    // Overflow / Underflow guarded strobes (supports simultaneous push + pop)
-    wire do_pop  = rd_en && !empty;
-    wire do_push = wr_en && (!full || do_pop);
+    // Status flags and combinational read port
+    assign o_full    = (o_count == DEPTH);
+    assign o_empty   = (o_count == 0);
+    assign o_rd_data = r_mem[r_rd_ptr];
 
-    wire [PTR_W-1:0] wr_ptr_next = (wr_ptr == LAST_PTR) ? ZERO_PTR : (wr_ptr + ONE_PTR);
-    wire [PTR_W-1:0] rd_ptr_next = (rd_ptr == LAST_PTR) ? ZERO_PTR : (rd_ptr + ONE_PTR);
-
-    integer i;
-
-    always @(posedge clk) begin
-        if (!rst_n) begin
-            wr_ptr <= ZERO_PTR;
-            rd_ptr <= ZERO_PTR;
-            count  <= ZERO_CNT;
-            for (i = 0; i < DEPTH; i = i + 1) begin
-                mem[i] <= {DATA_W{1'b0}};
-            end
-        end else if (flush) begin
-            wr_ptr <= ZERO_PTR;
-            rd_ptr <= ZERO_PTR;
-            count  <= ZERO_CNT;
-        end else begin
-            if (do_push) begin
-                mem[wr_ptr] <= wr_data;
-                wr_ptr      <= wr_ptr_next;
-            end
-
-            if (do_pop) begin
-                rd_ptr <= rd_ptr_next;
+    // ------------------------------------------------------------------------
+    // Combinational & Sequential always Blocks
+    // ------------------------------------------------------------------------
+    // Sequential: pointers, memory write, and occupancy counter
+    always @(posedge i_clk) begin
+        if (!i_rst_n || i_flush) begin
+            r_wr_ptr <= {PTR_W{1'b0}};
+            r_rd_ptr <= {PTR_W{1'b0}};
+            o_count  <= {(PTR_W+1){1'b0}};
+        end
+        else begin
+            if (w_do_wr) begin
+                r_mem[r_wr_ptr] <= i_wr_data;
+                r_wr_ptr        <= (r_wr_ptr == DEPTH - 1) ? {PTR_W{1'b0}}
+                                                           : r_wr_ptr + 1'b1;
             end
 
-            case ({do_push, do_pop})
-                2'b10:   count <= count + ONE_CNT;
-                2'b01:   count <= count - ONE_CNT;
-                default: count <= count;
-            endcase
+            if (w_do_rd) begin
+                r_rd_ptr <= (r_rd_ptr == DEPTH - 1) ? {PTR_W{1'b0}}
+                                                    : r_rd_ptr + 1'b1;
+            end
+
+            o_count <= o_count + w_do_wr - w_do_rd;
         end
     end
+
+    // ------------------------------------------------------------------------
+    // Sub-Module Instantiations & generate Blocks
+    // ------------------------------------------------------------------------
+    // (none)
+
 endmodule
+`default_nettype wire
