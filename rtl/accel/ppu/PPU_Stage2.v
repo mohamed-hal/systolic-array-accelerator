@@ -1,130 +1,199 @@
+
+// ============================================================================
+// Project      : Systolic Array Accelerator
+// Module       : PPU_Stage2
+// Author       : Bassam Khodary
+// Created      : Bassam Khodary
+// Description  : Stage 2 of the vector post-processing unit.
+//                Performs rounding, arithmetic shifting, zero-point addition,
+//                and signed saturation.
+// Clock Domain : clk (frequency not specified)
+// Reset Type   : Synchronous active-low (rst_n)
+// ============================================================================
+
+// ------------------------------------------------------------------------
+// Section 2: Compiler Directives
+// ------------------------------------------------------------------------
+
+`timescale 1ns / 1ps
+`default_nettype none
+
+// ------------------------------------------------------------------------
+// Section 3: Module Declaration & Port List
+// ------------------------------------------------------------------------
+
 module PPU_Stage2 #(
     parameter DATA_W  = 8,
     parameter ACC_W   = 32,
     parameter M0_W    = 16,
     parameter SHIFT_W = 5
-)(
-    // Clock and Control
-    input  wire clk,
-    input  wire rst_n,
-    input  wire datapath_en,
+) (
+    // --------------------------------------------------------------------
+    // Clocks and Resets
+    // --------------------------------------------------------------------
 
-    // Input Control
-    input  wire valid_in,
-    input  wire tlast_in,
+    input  wire                         clk,
+    input  wire                         rst_n,
 
-    // Input Data
-    input  wire signed [ACC_W+M0_W-1:0] int32_A_Mul,
+    // --------------------------------------------------------------------
+    // Control Inputs
+    // --------------------------------------------------------------------
 
+    input  wire                         datapath_en,
+    input  wire                         valid_in,
+    input  wire                         tlast_in,
+
+    // --------------------------------------------------------------------
+    // Data Inputs
+    // --------------------------------------------------------------------
+
+    input  wire signed [ACC_W+M0_W-1:0]  int32_A_Mul,
+
+    // --------------------------------------------------------------------
     // Quantization Parameters
-    input  wire signed [DATA_W-1:0] out_zp,
-    input  wire [SHIFT_W-1:0] quant_shift,
+    // --------------------------------------------------------------------
 
-    // Output Control
-    output reg valid_out,
-    output reg tlast_out,
+    input  wire signed [DATA_W-1:0]     out_zp,
+    input  wire [SHIFT_W-1:0]           quant_shift,
 
-    // Output Data
-    output reg signed [DATA_W-1:0] dout_vec_1
+    // --------------------------------------------------------------------
+    // Control Outputs
+    // --------------------------------------------------------------------
+
+    output reg                          valid_out,
+    output reg                          tlast_out,
+
+    // --------------------------------------------------------------------
+    // Data Outputs
+    // --------------------------------------------------------------------
+
+    output reg signed [DATA_W-1:0]      dout_vec_1
 );
 
-    // =========================================
-    // Parameters
-    // =========================================
+// ------------------------------------------------------------------------
+// Section 4: Parameters & Localparams
+// ------------------------------------------------------------------------
 
-    localparam MUL_W = ACC_W + M0_W;
+localparam MUL_W = ACC_W + M0_W;
 
-    // Maximum and Minimum values according to DATA_W
-    localparam [DATA_W-1:0] MAX_BITS =
-        {1'b0, {(DATA_W-1){1'b1}}};
+// Maximum and Minimum Values According to DATA_W
 
-    localparam [DATA_W-1:0] MIN_BITS =
-        {1'b1, {(DATA_W-1){1'b0}}};
+localparam [DATA_W-1:0] MAX_BITS =
+    {1'b0, {(DATA_W-1){1'b1}}};
 
-    // Sign-extended clamping limits
-    wire signed [MUL_W-1:0] max_value;
-    wire signed [MUL_W-1:0] min_value;
+localparam [DATA_W-1:0] MIN_BITS =
+    {1'b1, {(DATA_W-1){1'b0}}};
 
-    assign max_value =
-        {{(MUL_W-DATA_W){1'b0}}, MAX_BITS};
+// ------------------------------------------------------------------------
+// Section 5: Internal Signal Declarations
+// ------------------------------------------------------------------------
 
-    assign min_value =
-        {{(MUL_W-DATA_W){1'b1}}, MIN_BITS};
+// Sign-Extended Clamping Limits
 
+wire signed [MUL_W-1:0] w_max_value;
+wire signed [MUL_W-1:0] w_min_value;
 
-    // =========================================
-    // Intermediate Signals
-    // =========================================
+// Rounding Signals
 
-    wire signed [MUL_W-1:0] round_value;
-    wire signed [MUL_W-1:0] rounded_value;
-    wire signed [MUL_W-1:0] shifted_value;
+wire signed [MUL_W-1:0] w_round_value;
+wire signed [MUL_W-1:0] w_rounded_value;
 
-    wire signed [MUL_W-1:0] zero_point_value;
-    wire signed [MUL_W-1:0] shifted_zp_value;
+// Shift and Zero-Point Signals
 
+wire signed [MUL_W-1:0] w_shifted_value;
+wire signed [MUL_W-1:0] w_zero_point_value;
+wire signed [MUL_W-1:0] w_shifted_zp_value;
 
-    // =========================================
-    // 1. Round-Half-Up
-    // =========================================
+// ------------------------------------------------------------------------
+// Section 6: Continuous Assignments
+// ------------------------------------------------------------------------
 
-    assign round_value =
-        (quant_shift > 0) ?
-        ({{(MUL_W-1){1'b0}}, 1'b1} << (quant_shift - 1)) :
-        {MUL_W{1'b0}};
+// Sign Extension of Clamping Limits
 
-    assign rounded_value = int32_A_Mul + round_value;
+assign w_max_value =
+    {{(MUL_W-DATA_W){1'b0}}, MAX_BITS};
 
+assign w_min_value =
+    {{(MUL_W-DATA_W){1'b1}}, MIN_BITS};
 
-    // =========================================
-    // 2. Arithmetic Right Shift
-    // =========================================
+// ------------------------------------------------------------------------
+// 1. Round-Half-Up
+// ------------------------------------------------------------------------
 
-    assign shifted_value = rounded_value >>> quant_shift;
+assign w_round_value =
+    (quant_shift > 0) ?
+    ({{(MUL_W-1){1'b0}}, 1'b1} << (quant_shift - 1)) :
+    {MUL_W{1'b0}};
 
+assign w_rounded_value = int32_A_Mul + w_round_value;
 
-    // =========================================
-    // 3. Sign Extension of Zero Point
-    // =========================================
+// ------------------------------------------------------------------------
+// 2. Arithmetic Right Shift
+// ------------------------------------------------------------------------
 
-    assign zero_point_value =
-        {{(MUL_W-DATA_W){out_zp[DATA_W-1]}}, out_zp};
+assign w_shifted_value = w_rounded_value >>> quant_shift;
 
+// ------------------------------------------------------------------------
+// 3. Sign Extension of Zero Point
+// ------------------------------------------------------------------------
 
-    // Zero Point Addition
-    assign shifted_zp_value = shifted_value + zero_point_value;
+assign w_zero_point_value =
+    {{(MUL_W-DATA_W){out_zp[DATA_W-1]}}, out_zp};
 
+// Zero-Point Addition
 
-    // =========================================
-    // 4. Saturation + Sequential Logic
-    // =========================================
+assign w_shifted_zp_value =
+    w_shifted_value + w_zero_point_value;
 
-    always @(posedge clk) begin
+// ------------------------------------------------------------------------
+// Section 7: Combinational & Sequential always Blocks
+// ------------------------------------------------------------------------
 
-        if (!rst_n) begin
-            dout_vec_1 <= 0;
-            valid_out  <= 0;
-            tlast_out  <= 0;
-        end
+// ------------------------------------------------------------------------
+// 4. Saturation + Sequential Logic
+// ------------------------------------------------------------------------
 
-        else if (datapath_en) begin
+always @(posedge clk) begin
 
-            // Clamping
-            if (shifted_zp_value > max_value)
-                dout_vec_1 <= MAX_BITS;
+    if (!rst_n) begin
 
-            else if (shifted_zp_value < min_value)
-                dout_vec_1 <= MIN_BITS;
+        dout_vec_1 <= 0;
+        valid_out  <= 1'b0;
+        tlast_out  <= 1'b0;
 
-            else
-                dout_vec_1 <= shifted_zp_value[DATA_W-1:0];
+    end
+    else if (datapath_en) begin
 
-            // Control Signals
-            valid_out <= valid_in;
-            tlast_out <= tlast_in;
+        // Clamping
 
-        end
+        if (w_shifted_zp_value > w_max_value)
+            dout_vec_1 <= MAX_BITS;
+
+        else if (w_shifted_zp_value < w_min_value)
+            dout_vec_1 <= MIN_BITS;
+
+        else
+            dout_vec_1 <= w_shifted_zp_value[DATA_W-1:0];
+
+        // Control Signals
+
+        valid_out <= valid_in;
+        tlast_out <= tlast_in;
 
     end
 
+end
+
+// ------------------------------------------------------------------------
+// Section 8: Sub-Module Instantiations & generate Blocks
+// ------------------------------------------------------------------------
+
+// No sub-module instantiations or generate blocks in this module.
+
+// ------------------------------------------------------------------------
+// Section 9: endmodule & Nettype Restore
+// ------------------------------------------------------------------------
+
 endmodule
+
+`default_nettype wire
