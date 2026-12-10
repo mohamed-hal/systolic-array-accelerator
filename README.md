@@ -210,8 +210,14 @@ Ownership is enforced through `CODEOWNERS`. Branches are `feat/m09-control-fsm` 
 
 ---
 
-## 10. Credits and license
+## 10. Repository layout & credits
 
-IEEE CASS Student Design Competition, Track 8. Sources: Specification v1.2 (`docs/spec/`). Diagrams in `docs/img/` are hand-authored SVG and render natively on GitHub.
+- Accelerator RTL: `rtl/accel/` (`systolic_accelerator_top.v`, `core/`, `ppu/`, `fsm/`, `axi_stream_slave_if/`, `axi_stream_master_if/`, `accel_reg_file/`)
+- SPI Master RTL: `rtl/spi/`
+- Testbenches: `tb/`
+- Lint / scripts: `scripts/` (`lint.sh`, `rtl.f`)
+- Specs, standards & review reports: `docs/specs/`, `docs/standards/`, `docs/review/`
+
+IEEE CASS Student Design Competition, Track 8. Sources: Specification v1.2 (`docs/specs/`). Diagrams in `docs/img/` are hand-authored SVG and render natively on GitHub.
 
 License: _TBD by Team Leader_.
