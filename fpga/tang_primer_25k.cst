@@ -1,0 +1,62 @@
+// ============================================================================
+// Project      : 2D Systolic Array AI Accelerator (IEEE CASS Track 8)
+// File         : tang_primer_25k.cst
+// Target Board : Sipeed Tang Primer 25K Dock (GW5A-LV25MG121NES / C1/I0)
+// Top Module   : stage15_rom_demo_top
+// Note         : Verify PMOD 1 / Dock LED pin assignments against your exact
+//                Tang Primer 25K Dock revision in Gowin FloorPlanner before
+//                programming. S1/S2 buttons on Tang Primer 25K Dock are
+//                active-high and require PULL_MODE=DOWN.
+// ============================================================================
+
+// ----------------------------------------------------------------------------
+// 50 MHz Onboard Crystal Oscillator Clock
+// ----------------------------------------------------------------------------
+IO_LOC  "i_clk" E2;
+IO_PORT "i_clk" IO_TYPE=LVCMOS33 PULL_MODE=NONE BANK_VCCIO=3.3;
+
+// ----------------------------------------------------------------------------
+// User Push-Buttons on Tang Primer 25K Dock (Active-High, Pull-Down)
+//   S1 (H11) -> Reset button (i_btn_rst)
+//   S2 (H10) -> Re-run ROM demo button (i_btn_rerun)
+// ----------------------------------------------------------------------------
+IO_LOC  "i_btn_rst" H11;
+IO_PORT "i_btn_rst" IO_TYPE=LVCMOS33 PULL_MODE=DOWN BANK_VCCIO=3.3;
+
+IO_LOC  "i_btn_rerun" H10;
+IO_PORT "i_btn_rerun" IO_TYPE=LVCMOS33 PULL_MODE=DOWN BANK_VCCIO=3.3;
+
+// ----------------------------------------------------------------------------
+// Onboard Ready/Done Status LED (Tang Primer 25K Core/Dock)
+// ----------------------------------------------------------------------------
+IO_LOC  "o_led_done" E8;
+IO_PORT "o_led_done" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;
+
+// ----------------------------------------------------------------------------
+// PMOD 1 (J4 Header, 3.3V) - Digilent PMOD Type 2A SPI + Aux + Pass/Fail LEDs
+//   Top Row    : Pin1=G11 (CS_N), Pin2=D11 (MOSI), Pin3=B11 (MISO), Pin4=C11 (SCLK)
+//   Bottom Row : Pin7=G10 (AUX_DC), Pin8=D10 (AUX_RST_N), Pin9=B10 (LED_PASS), Pin10=C10 (LED_FAIL)
+// ----------------------------------------------------------------------------
+IO_LOC  "o_spi_cs_n" G11;
+IO_PORT "o_spi_cs_n" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8 BANK_VCCIO=3.3;
+
+IO_LOC  "o_spi_mosi" D11;
+IO_PORT "o_spi_mosi" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8 BANK_VCCIO=3.3;
+
+IO_LOC  "i_spi_miso" B11;
+IO_PORT "i_spi_miso" IO_TYPE=LVCMOS33 PULL_MODE=UP BANK_VCCIO=3.3;
+
+IO_LOC  "o_spi_sclk" C11;
+IO_PORT "o_spi_sclk" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;
+
+IO_LOC  "o_spi_aux_dc" G10;
+IO_PORT "o_spi_aux_dc" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;
+
+IO_LOC  "o_spi_aux_rst_n" D10;
+IO_PORT "o_spi_aux_rst_n" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8 BANK_VCCIO=3.3;
+
+IO_LOC  "o_led_pass" B10;
+IO_PORT "o_led_pass" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;
+
+IO_LOC  "o_led_fail" C10;
+IO_PORT "o_led_fail" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;

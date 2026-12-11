@@ -1,24 +1,24 @@
 // ============================================================================
 // Project      : 2D Systolic Array AI Accelerator (IEEE CASS Track 8)
 // Module       : mac_pe
-// Author       : Member 1 (RTL - Systolic Core & Alignment)
+// Author       : Member 1 (RTL - Systolic Core & Gate 6 Bring-Up)
 // Created      : 2026-11-27
 // Description  : Weight-stationary INT8xINT8->INT32 MAC processing element
 //                with shadow weight register, race-free K-tile weight swap,
 //                and optional latch-free zero-skipping operand isolation.
-// Clock Domain : i_clk
+// Clock Domain : i_clk (50 MHz)
 // Reset Type   : Synchronous active-low (i_rst_n)
 // ============================================================================
 
-// ----------------------------------------------------------------------------
-// 2. Compiler Directives
-// ----------------------------------------------------------------------------
+// ------------------------------------------------------------------------
+// Compiler Directives
+// ------------------------------------------------------------------------
 `timescale 1ns / 1ps
 `default_nettype none
 
-// ----------------------------------------------------------------------------
-// 3. Module Declaration & Port List
-// ----------------------------------------------------------------------------
+// ------------------------------------------------------------------------
+// Module Declaration & Port List
+// ------------------------------------------------------------------------
 module mac_pe #(
     parameter integer DATA_W      = 8,
     parameter integer ACC_W       = 32,
@@ -45,14 +45,14 @@ module mac_pe #(
     output reg  [ACC_W-1:0]  o_psum
 );
 
-// ----------------------------------------------------------------------------
-// 4. Parameters & Localparams
-// ----------------------------------------------------------------------------
+// ------------------------------------------------------------------------
+// Parameters & Localparams
+// ------------------------------------------------------------------------
 localparam integer PROD_W = 2 * DATA_W;
 
-// ----------------------------------------------------------------------------
-// 5. Internal Signal Declarations
-// ----------------------------------------------------------------------------
+// ------------------------------------------------------------------------
+// Internal Signal Declarations
+// ------------------------------------------------------------------------
 // Weight Storage Registers
 reg  [DATA_W-1:0]        r_w_active;
 reg  [DATA_W-1:0]        r_w_shadow;
@@ -65,9 +65,9 @@ wire signed [PROD_W-1:0] w_product;
 wire signed [ACC_W-1:0]  w_product_ext;
 wire signed [ACC_W-1:0]  w_mac_sum;
 
-// ----------------------------------------------------------------------------
-// 6. Continuous Assignments
-// ----------------------------------------------------------------------------
+// ------------------------------------------------------------------------
+// Continuous Assignments
+// ------------------------------------------------------------------------
 // Combinational weight selection: zero-bubble promotion on swap_w cycle
 assign w_used_weight = (i_swap_w) ? r_w_shadow : r_w_active;
 
@@ -76,9 +76,9 @@ assign w_product     = w_op_act * w_op_weight;
 assign w_product_ext = {{(ACC_W - PROD_W){w_product[PROD_W-1]}}, w_product};
 assign w_mac_sum     = $signed(i_psum) + w_product_ext;
 
-// ----------------------------------------------------------------------------
-// 7. Combinational & Sequential always Blocks
-// ----------------------------------------------------------------------------
+// ------------------------------------------------------------------------
+// Combinational & Sequential always Blocks
+// ------------------------------------------------------------------------
 // Sequential Datapath & Shadow/Active Weight Control
 always @(posedge i_clk) begin
     if (!i_rst_n) begin
@@ -105,9 +105,9 @@ always @(posedge i_clk) begin
     end
 end
 
-// ----------------------------------------------------------------------------
-// 8. Sub-Module Instantiations & generate Blocks
-// ----------------------------------------------------------------------------
+// ------------------------------------------------------------------------
+// Sub-Module Instantiations & generate Blocks
+// ------------------------------------------------------------------------
 generate
     if (USE_OP_ISOL != 0) begin : gen_op_isol
         // Pre-computed weight-zero flags (removes 8-bit NOR from weight path)
@@ -145,8 +145,8 @@ generate
     end
 endgenerate
 
-// ----------------------------------------------------------------------------
-// 9. endmodule & Nettype Restore
-// ----------------------------------------------------------------------------
+// ------------------------------------------------------------------------
+// endmodule & Nettype Restore
+// ------------------------------------------------------------------------
 endmodule
 `default_nettype wire

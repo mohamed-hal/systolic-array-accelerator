@@ -201,41 +201,38 @@ module systolic_accelerator_top #(
     endgenerate
 
     // Module 10: Shared AXI4-Lite Slave Bridge
-    // TODO(M10): axi_lite_slave_if.v (owned by Member 4) is not yet in the
-    // repo. Port names below match the frozen Module 10 spec (Specs.pdf p.22);
-    // verify exact port names when Member 4 commits axi_lite_slave_if.v.
     axi_lite_slave_if #(
         .AXIL_AW (AXIL_AW),
         .AXIL_DW (AXIL_DW)
     ) u_axil_if (
-        .clk            (i_clk),
-        .rst_n          (i_rst_n),
-        .s_axil_awaddr  (i_s_axil_awaddr),
-        .s_axil_awvalid (i_s_axil_awvalid),
-        .s_axil_awready (o_s_axil_awready),
-        .s_axil_wdata   (i_s_axil_wdata),
-        .s_axil_wstrb   (i_s_axil_wstrb),
-        .s_axil_wvalid  (i_s_axil_wvalid),
-        .s_axil_wready  (o_s_axil_wready),
-        .s_axil_bresp   (o_s_axil_bresp),
-        .s_axil_bvalid  (o_s_axil_bvalid),
-        .s_axil_bready  (i_s_axil_bready),
-        .s_axil_araddr  (i_s_axil_araddr),
-        .s_axil_arvalid (i_s_axil_arvalid),
-        .s_axil_arready (o_s_axil_arready),
-        .s_axil_rdata   (o_s_axil_rdata),
-        .s_axil_rresp   (o_s_axil_rresp),
-        .s_axil_rvalid  (o_s_axil_rvalid),
-        .s_axil_rready  (i_s_axil_rready),
-        .reg_wr_en      (w_reg_wr_en),
-        .reg_wr_addr    (w_reg_wr_addr),
-        .reg_wr_data    (w_reg_wr_data),
-        .reg_wr_strb    (w_reg_wr_strb),
-        .reg_rd_en      (w_reg_rd_en),
-        .reg_rd_addr    (w_reg_rd_addr),
-        .reg_rd_data    (w_reg_rd_data),
-        .reg_wr_err     (w_reg_wr_err),
-        .reg_rd_err     (w_reg_rd_err)
+        .i_clk            (i_clk),
+        .i_rst_n          (i_rst_n),
+        .i_s_axil_awvalid (i_s_axil_awvalid),
+        .o_s_axil_awready (o_s_axil_awready),
+        .i_s_axil_wvalid  (i_s_axil_wvalid),
+        .o_s_axil_wready  (o_s_axil_wready),
+        .o_s_axil_bvalid  (o_s_axil_bvalid),
+        .i_s_axil_bready  (i_s_axil_bready),
+        .i_s_axil_arvalid (i_s_axil_arvalid),
+        .o_s_axil_arready (o_s_axil_arready),
+        .o_s_axil_rvalid  (o_s_axil_rvalid),
+        .i_s_axil_rready  (i_s_axil_rready),
+        .o_reg_wr_en      (w_reg_wr_en),
+        .i_reg_wr_err     (w_reg_wr_err),
+        .o_reg_rd_en      (w_reg_rd_en),
+        .i_reg_rd_err     (w_reg_rd_err),
+        .i_s_axil_awaddr  (i_s_axil_awaddr),
+        .i_s_axil_wdata   (i_s_axil_wdata),
+        .i_s_axil_wstrb   (i_s_axil_wstrb),
+        .i_s_axil_araddr  (i_s_axil_araddr),
+        .i_reg_rd_data    (w_reg_rd_data),
+        .o_s_axil_rdata   (o_s_axil_rdata),
+        .o_reg_wr_addr    (w_reg_wr_addr),
+        .o_reg_wr_data    (w_reg_wr_data),
+        .o_reg_wr_strb    (w_reg_wr_strb),
+        .o_reg_rd_addr    (w_reg_rd_addr),
+        .o_s_axil_bresp   (o_s_axil_bresp),
+        .o_s_axil_rresp   (o_s_axil_rresp)
     );
 
     // Module 11: Accelerator MMIO Configuration & Performance Register Bank
@@ -425,6 +422,7 @@ module systolic_accelerator_top #(
     ) u_accum (
         .i_clk           (i_clk),
         .i_rst_n         (i_rst_n),
+        .i_soft_rst      (w_soft_rst),
         .i_datapath_en   (w_datapath_en),
         .i_valid_in      (w_acc_valid),
         .i_tlast_in      (w_acc_tlast),
@@ -447,19 +445,20 @@ module systolic_accelerator_top #(
         .M0_W    (M0_W),
         .SHIFT_W (SHIFT_W)
     ) u_ppu (
-        .clk         (i_clk),
-        .rst_n       (i_rst_n),
-        .datapath_en (w_datapath_en),
-        .valid_in    (w_ppu_valid_in),
-        .tlast_in    (w_ppu_tlast_in),
-        .din_vec     (w_ppu_data_in),
-        .act_mode    (w_act_mode),
-        .out_zp      (w_out_zp),
-        .quant_m0    (w_quant_m0),
-        .quant_shift (w_quant_shift),
-        .valid_out   (w_ppu_valid_out),
-        .tlast_out   (w_ppu_tlast_out),
-        .dout_vec    (w_ppu_data_out)
+        .i_clk         (i_clk),
+        .i_rst_n       (i_rst_n),
+        .i_soft_rst    (w_soft_rst),
+        .i_datapath_en (w_datapath_en),
+        .i_valid_in    (w_ppu_valid_in),
+        .i_tlast_in    (w_ppu_tlast_in),
+        .o_valid_out   (w_ppu_valid_out),
+        .o_tlast_out   (w_ppu_tlast_out),
+        .i_din_vec     (w_ppu_data_in),
+        .i_act_mode    (w_act_mode),
+        .i_out_zp      (w_out_zp),
+        .i_quant_m0    (w_quant_m0),
+        .i_quant_shift (w_quant_shift),
+        .o_dout_vec    (w_ppu_data_out)
     );
 
     // Module 8: Standalone AXI4-Stream Egress Skid FIFO & Registered pipe_en

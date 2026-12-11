@@ -1,24 +1,24 @@
 // ============================================================================
 // Project      : 2D Systolic Array AI Accelerator (IEEE CASS Track 8)
 // Module       : deskew_unit
-// Author       : Member 1 (RTL - Systolic Core & Alignment)
+// Author       : Member 2 (RTL - Ingress & Skew/Deskew)
 // Created      : 2026-11-27
 // Description  : Output deskew unit realigning column c via (N - 1 - c)
 //                active register stages so all N INT32 partial sums exit
 //                simultaneously at exact latency 2*N - 1 active cycles.
-// Clock Domain : i_clk
+// Clock Domain : i_clk (50 MHz)
 // Reset Type   : Synchronous active-low (i_rst_n)
 // ============================================================================
 
-// ----------------------------------------------------------------------------
-// 2. Compiler Directives
-// ----------------------------------------------------------------------------
+// ------------------------------------------------------------------------
+// Compiler Directives
+// ------------------------------------------------------------------------
 `timescale 1ns / 1ps
 `default_nettype none
 
-// ----------------------------------------------------------------------------
-// 3. Module Declaration & Port List
-// ----------------------------------------------------------------------------
+// ------------------------------------------------------------------------
+// Module Declaration & Port List
+// ------------------------------------------------------------------------
 module deskew_unit #(
     parameter integer N     = 4,
     parameter integer ACC_W = 32
@@ -37,30 +37,33 @@ module deskew_unit #(
     output wire [N*ACC_W-1:0] o_dout_vec
 );
 
-// ----------------------------------------------------------------------------
-// 4. Parameters & Localparams
-// ----------------------------------------------------------------------------
+// ------------------------------------------------------------------------
+// Parameters & Localparams
+// ------------------------------------------------------------------------
 // Exposed for static elaboration check against control_fsm.META_DEPTH
+/* verilator lint_off UNUSEDPARAM */
 localparam integer LATENCY = 2 * N - 1;
+/* verilator lint_on UNUSEDPARAM */
 
-// ----------------------------------------------------------------------------
-// 5. Internal Signal Declarations
-// ----------------------------------------------------------------------------
+// ------------------------------------------------------------------------
+// Internal Signal Declarations
+// ------------------------------------------------------------------------
+// Generate Loop Index
 genvar c;
 
-// ----------------------------------------------------------------------------
-// 6. Continuous Assignments
-// ----------------------------------------------------------------------------
+// ------------------------------------------------------------------------
+// Continuous Assignments
+// ------------------------------------------------------------------------
 // None (column assignments handled inside generate blocks)
 
-// ----------------------------------------------------------------------------
-// 7. Combinational & Sequential always Blocks
-// ----------------------------------------------------------------------------
+// ------------------------------------------------------------------------
+// Combinational & Sequential always Blocks
+// ------------------------------------------------------------------------
 // None (delay shift registers generated per column in Section 8)
 
-// ----------------------------------------------------------------------------
-// 8. Sub-Module Instantiations & generate Blocks
-// ----------------------------------------------------------------------------
+// ------------------------------------------------------------------------
+// Sub-Module Instantiations & generate Blocks
+// ------------------------------------------------------------------------
 // Inverse Triangular Delay Lines: Column c delayed by (N - 1 - c) cycles
 generate
     for (c = 0; c < N; c = c + 1) begin : gen_col
@@ -95,8 +98,8 @@ generate
     end
 endgenerate
 
-// ----------------------------------------------------------------------------
-// 9. endmodule & Nettype Restore
-// ----------------------------------------------------------------------------
+// ------------------------------------------------------------------------
+// endmodule & Nettype Restore
+// ------------------------------------------------------------------------
 endmodule
 `default_nettype wire

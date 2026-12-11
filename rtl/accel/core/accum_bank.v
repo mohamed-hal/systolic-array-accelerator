@@ -6,8 +6,8 @@
 // Description  : K-tiling accumulator and bias adder (Module 5). Accumulates
 //                per-lane partial sums in r_acc_mem (combinational read) and
 //                sends final sum plus valid/tlast to PPU via registered outputs.
-// Clock Domain : i_clk
-// Reset Type   : Synchronous active-low (i_rst_n)
+// Clock Domain : i_clk (50 MHz)
+// Reset Type   : Synchronous active-low (i_rst_n) & safe clear (i_soft_rst)
 // ============================================================================
 
 // ------------------------------------------------------------------------
@@ -28,6 +28,7 @@ module accum_bank #(
     // Clocks and Resets
     input  wire                  i_clk,
     input  wire                  i_rst_n,
+    input  wire                  i_soft_rst,
 
     // Control / Handshake
     input  wire                  i_datapath_en,
@@ -48,77 +49,74 @@ module accum_bank #(
     output reg  [N*ACC_W-1:0]    o_ppu_data_out
 );
 
-    // ------------------------------------------------------------------------
-    // Parameters & Localparams
-    // ------------------------------------------------------------------------
-    // None (all parameters declared in ANSI module header)
+// ------------------------------------------------------------------------
+// Parameters & Localparams
+// ------------------------------------------------------------------------
+// None (all parameters declared in ANSI module header)
 
-    // ------------------------------------------------------------------------
-    // Internal Signal Declarations
-    // ------------------------------------------------------------------------
-    // Accumulator Memory (combinational read, depth MAX_TILE_ROWS, indep of TK)
-    reg  [N*ACC_W-1:0] r_acc_mem [0:MAX_TILE_ROWS-1];
+// ------------------------------------------------------------------------
+// Internal Signal Declarations
+// ------------------------------------------------------------------------
+// Accumulator Memory (combinational read, depth MAX_TILE_ROWS, indep of TK)
+reg  [N*ACC_W-1:0] r_acc_mem    [0:MAX_TILE_ROWS-1];
 
-    // Combinational Read and Base MUX Wires
-    wire [N*ACC_W-1:0] w_mem_rd;
-    wire [N*ACC_W-1:0] w_first_base;
-    wire [N*ACC_W-1:0] w_base;
+// Combinational Read and Base MUX Wires
+wire [N*ACC_W-1:0] w_mem_rd;
+wire [N*ACC_W-1:0] w_first_base;
+wire [N*ACC_W-1:0] w_base;
 
-    // Lane Adder Outputs
-    wire [N*ACC_W-1:0] w_sum;
+// Lane Adder Outputs
+wire [N*ACC_W-1:0] w_sum;
 
-    // Generate Loop Variable
-    genvar             k;
+// Loop & Generate Indices
+integer            idx_row;
+genvar             k;
 
-    // ------------------------------------------------------------------------
-    // Continuous Assignments
-    // ------------------------------------------------------------------------
-    // Combinational read of r_acc_mem (no read register so base + deskew_in
-    // resolves in the same active cycle, preserving 2*N - 1 alignment).
-    // First-K tile selects i_bias_in (when i_bias_en) or zero; later K-tiles
-    // read the partial sum stored in r_acc_mem[i_row_idx].
-    assign w_mem_rd     = r_acc_mem[i_row_idx];
-    assign w_first_base = i_bias_en ? i_bias_in : {(N * ACC_W){1'b0}};
-    assign w_base       = i_is_first_k ? w_first_base : w_mem_rd;
+// ------------------------------------------------------------------------
+// Continuous Assignments
+// ------------------------------------------------------------------------
+// Combinational read of r_acc_mem so base + deskew_in completes in the same
+// active cycle, preserving 2*N - 1 alignment.
+assign w_mem_rd     = r_acc_mem[i_row_idx];
+assign w_first_base = i_bias_en ? i_bias_in : {(N * ACC_W){1'b0}};
+assign w_base       = i_is_first_k ? w_first_base : w_mem_rd;
 
-    // ------------------------------------------------------------------------
-    // Combinational & Sequential always Blocks
-    // ------------------------------------------------------------------------
-    // Accumulator memory write and registered PPU outputs (sync active-low rst).
-    // Holds all registers when i_datapath_en == 0 (zero-loss stall).
-    // When i_datapath_en && i_valid_in:
-    //   - i_is_last_k == 0 : r_acc_mem[i_row_idx] <= w_sum; o_ppu_valid_out <= 0
-    //   - i_is_last_k == 1 : o_ppu_data_out <= w_sum; o_ppu_valid_out <= 1;
-    //                        o_ppu_tlast_out <= i_tlast_in
-    // When i_datapath_en && !i_valid_in: r_acc_mem holds; valid/tlast <= 0.
-    always @(posedge i_clk) begin
-        if (!i_rst_n) begin
-            o_ppu_valid_out <= 1'b0;
-            o_ppu_tlast_out <= 1'b0;
-            o_ppu_data_out  <= {(N * ACC_W){1'b0}};
-        end else if (i_datapath_en) begin
-            o_ppu_valid_out <= i_valid_in && i_is_last_k;
-            o_ppu_tlast_out <= i_valid_in && i_is_last_k && i_tlast_in;
-            if (i_valid_in) begin
-                if (i_is_last_k) begin
-                    o_ppu_data_out <= w_sum;
-                end else begin
-                    r_acc_mem[i_row_idx] <= w_sum;
-                end
+// ------------------------------------------------------------------------
+// Combinational & Sequential always Blocks
+// ------------------------------------------------------------------------
+// Accumulator memory write, soft_rst state clear (R17.1), and registered
+// PPU outputs. Holds all registers when i_datapath_en == 0 (zero-loss stall).
+always @(posedge i_clk) begin
+    if (!i_rst_n || i_soft_rst) begin
+        for (idx_row = 0; idx_row < MAX_TILE_ROWS; idx_row = idx_row + 1) begin
+            r_acc_mem[idx_row] <= {(N * ACC_W){1'b0}};
+        end
+        o_ppu_valid_out <= 1'b0;
+        o_ppu_tlast_out <= 1'b0;
+        o_ppu_data_out  <= {(N * ACC_W){1'b0}};
+    end else if (i_datapath_en) begin
+        o_ppu_valid_out <= i_valid_in && i_is_last_k;
+        o_ppu_tlast_out <= i_valid_in && i_is_last_k && i_tlast_in;
+        if (i_valid_in) begin
+            if (i_is_last_k) begin
+                o_ppu_data_out <= w_sum;
+            end else begin
+                r_acc_mem[i_row_idx] <= w_sum;
             end
         end
     end
+end
 
-    // ------------------------------------------------------------------------
-    // Sub-Module Instantiations & generate Blocks
-    // ------------------------------------------------------------------------
-    // N independent ACC_W-bit lane adders (no carry propagation between lanes)
-    generate
-        for (k = 0; k < N; k = k + 1) begin : gen_lane
-            assign w_sum[k*ACC_W +: ACC_W] =
-                   w_base[k*ACC_W +: ACC_W] + i_deskew_in[k*ACC_W +: ACC_W];
-        end
-    endgenerate
+// ------------------------------------------------------------------------
+// Sub-Module Instantiations & generate Blocks
+// ------------------------------------------------------------------------
+// N independent ACC_W-bit lane adders (no carry propagation between lanes)
+generate
+    for (k = 0; k < N; k = k + 1) begin : gen_lane
+        assign w_sum[k*ACC_W +: ACC_W] =
+               w_base[k*ACC_W +: ACC_W] + i_deskew_in[k*ACC_W +: ACC_W];
+    end
+endgenerate
 
 // ------------------------------------------------------------------------
 // endmodule & Nettype Restore

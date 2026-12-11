@@ -120,7 +120,9 @@ module control_fsm #(
     wire                  w_need_w_preload;
     wire                  w_advance;
     wire                  w_start_weight_load;
+    /* verilator lint_off UNUSED */
     wire                  w_unused_act_last;
+    /* verilator lint_on UNUSED */
 
     // Metadata follows the same enabled edges as the skew, grid and deskew.
     wire [META_W-1:0]     w_meta_in;
@@ -173,7 +175,7 @@ module control_fsm #(
     assign o_done            = o_tile_done_pulse && w_last_i && w_last_j;
 
     // R9-R10. Input TLAST is a framing hint for verification. Counters own output TLAST.
-    assign w_unused_act_last = i_act_last;
+    assign w_unused_act_last = &{1'b0, i_act_last};
     assign w_meta_in         = o_fsm_act_pop ?
                                {1'b1, w_first_k, w_last_k, r_row_cnt, w_last_row && w_last_k} :
                                {META_W{1'b0}};
@@ -304,5 +306,13 @@ module control_fsm #(
         end
     end
 
+    // ------------------------------------------------------------------------
+    // Sub-Module Instantiations & generate Blocks
+    // ------------------------------------------------------------------------
+    // None
+
+// ------------------------------------------------------------------------
+// endmodule & Nettype Restore
+// ------------------------------------------------------------------------
 endmodule
 `default_nettype wire

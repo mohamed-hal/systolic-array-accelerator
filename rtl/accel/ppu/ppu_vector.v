@@ -1,158 +1,119 @@
 // ============================================================================
-// Project      : Systolic Array Accelerator
+// Project      : 2D Systolic Array AI Accelerator (IEEE CASS Track 8)
 // Module       : ppu_vector
-// Author       : Bassam Khodary
-// Created      : Bassam Khodary
-// Description  : Fused two-stage vector post-processing unit.
-//                Processes N parallel channels through activation and quantization.
-// Clock Domain : clk (frequency not specified)
-// Reset Type   : Synchronous active-low (rst_n)
+// Author       : Bassam Khodary - Member 4 (RTL - PPU & Shared AXI4-Lite)
+// Created      : 2026-12-06
+// Description  : Fused 2-stage vector post-processing unit (Module 6).
+//                Processes N parallel channels through PPU_Stage1/PPU_Stage2
+//                and aligns valid_out and qualified tlast_out (R10.3).
+// Clock Domain : i_clk (50 MHz)
+// Reset Type   : Synchronous active-low (i_rst_n) & safe clear (i_soft_rst)
 // ============================================================================
 
 // ------------------------------------------------------------------------
-// Section 2: Compiler Directives
+// Compiler Directives
 // ------------------------------------------------------------------------
-
 `timescale 1ns / 1ps
 `default_nettype none
 
 // ------------------------------------------------------------------------
-// Section 3: Module Declaration & Port List
+// Module Declaration & Port List
 // ------------------------------------------------------------------------
-
 module ppu_vector #(
-    parameter N       = 4,
-    parameter DATA_W  = 8,
-    parameter ACC_W   = 32,
-    parameter M0_W    = 16,
-    parameter SHIFT_W = 5
+    parameter integer N       = 4,
+    parameter integer DATA_W  = 8,
+    parameter integer ACC_W   = 32,
+    parameter integer M0_W    = 16,
+    parameter integer SHIFT_W = 5
 ) (
-    // --------------------------------------------------------------------
     // Clocks and Resets
-    // --------------------------------------------------------------------
+    input  wire                i_clk,
+    input  wire                i_rst_n,
+    input  wire                i_soft_rst,
 
-    input  wire                       clk,
-    input  wire                       rst_n,
+    // Control / Handshake
+    input  wire                i_datapath_en,
+    input  wire                i_valid_in,
+    input  wire                i_tlast_in,
+    output wire                o_valid_out,
+    output wire                o_tlast_out,
 
-    // --------------------------------------------------------------------
-    // Control Inputs
-    // --------------------------------------------------------------------
-
-    input  wire                       datapath_en,
-    input  wire                       valid_in,
-    input  wire                       tlast_in,
-
-    // --------------------------------------------------------------------
     // Data Inputs
-    // --------------------------------------------------------------------
+    input  wire [N*ACC_W-1:0]  i_din_vec,
+    input  wire [1:0]          i_act_mode,
+    input  wire [DATA_W-1:0]   i_out_zp,
+    input  wire [M0_W-1:0]     i_quant_m0,
+    input  wire [SHIFT_W-1:0]  i_quant_shift,
 
-    input  wire [N*ACC_W-1:0]         din_vec,
-    input  wire [1:0]                 act_mode,
-
-    input  wire signed [DATA_W-1:0]   out_zp,
-    input  wire [M0_W-1:0]            quant_m0,
-    input  wire [SHIFT_W-1:0]         quant_shift,
-
-    // --------------------------------------------------------------------
     // Data Outputs
-    // --------------------------------------------------------------------
-
-    output wire                       valid_out,
-    output wire                       tlast_out,
-    output wire [N*DATA_W-1:0]        dout_vec
+    output wire [N*DATA_W-1:0] o_dout_vec
 );
 
 // ------------------------------------------------------------------------
-// Section 4: Parameters & Localparams
+// Parameters & Localparams
 // ------------------------------------------------------------------------
-
-// Parameters are declared in the module parameter list.
-
-// ------------------------------------------------------------------------
-// Section 5: Internal Signal Declarations
-// ------------------------------------------------------------------------
-
-// Stage 1 Control Signals
-
-wire [N-1:0] w_valid_stage1;
-wire [N-1:0] w_tlast_stage1;
-
-// Stage 2 Control Signals
-
-wire [N-1:0] w_valid_stage2;
-wire [N-1:0] w_tlast_stage2;
-
-// Stage 1 Datapath Signals
-
-wire signed [ACC_W+M0_W-1:0] w_stage1_data [0:N-1];
-
-// Stage 2 Datapath Signals
-
-wire signed [DATA_W-1:0] w_stage2_data [0:N-1];
-
-// Generate Loop Variable
-
-genvar gen_i;
+localparam integer MUL_W = ACC_W + M0_W;
 
 // ------------------------------------------------------------------------
-// Section 6: Continuous Assignments
+// Internal Signal Declarations
 // ------------------------------------------------------------------------
+// Shared 2-Stage Control Pipeline Registers (aligned with Stage 1 & Stage 2)
+reg                         r_valid_d1;
+reg                         r_valid_d2;
+reg                         r_tlast_d1;
+reg                         r_tlast_d2;
 
-// Pack Parallel Channel Outputs
+// Per-Channel Stage 1 & Stage 2 Datapath Interconnects
+wire signed [MUL_W-1:0]     w_stage1_data [0:N-1];
+wire signed [DATA_W-1:0]    w_stage2_data [0:N-1];
 
-// Common Control Outputs
-
-assign valid_out = w_valid_stage2[0];
-assign tlast_out = w_tlast_stage2[0];
+// Generate Loop Index
+genvar                      ch;
 
 // ------------------------------------------------------------------------
-// Section 7: Combinational & Sequential always Blocks
+// Continuous Assignments
 // ------------------------------------------------------------------------
-
-// No always blocks in this module.
+// R10.3: tlast_out is qualified by valid_out from the delayed pair
+assign o_valid_out = r_valid_d2;
+assign o_tlast_out = r_valid_d2 && r_tlast_d2;
 
 // ------------------------------------------------------------------------
-// Section 8: Sub-Module Instantiations & generate Blocks
+// Combinational & Sequential always Blocks
 // ------------------------------------------------------------------------
+// Shared 2-stage valid and tlast pipeline advancing strictly on i_datapath_en
+always @(posedge i_clk) begin
+    if (!i_rst_n || i_soft_rst) begin
+        r_valid_d1 <= 1'b0;
+        r_valid_d2 <= 1'b0;
+        r_tlast_d1 <= 1'b0;
+        r_tlast_d2 <= 1'b0;
+    end else if (i_datapath_en) begin
+        r_valid_d1 <= i_valid_in;
+        r_valid_d2 <= r_valid_d1;
+        r_tlast_d1 <= i_valid_in && i_tlast_in;
+        r_tlast_d2 <= r_tlast_d1;
+    end
+end
 
-// Generate N Parallel Processing Channels
-
+// ------------------------------------------------------------------------
+// Sub-Module Instantiations & generate Blocks
+// ------------------------------------------------------------------------
+// Generate N Parallel 2-Stage PPU Channels
 generate
-
-    for (gen_i = 0; gen_i < N; gen_i = gen_i + 1) begin : gen_ppu_channel
-
-        // ----------------------------------------------------------------
-        // Stage 1 Instance
-        // ----------------------------------------------------------------
-
+    for (ch = 0; ch < N; ch = ch + 1) begin : gen_ppu_channel
         PPU_Stage1 #(
-            .N       (N),
-            .DATA_W  (DATA_W),
-            .ACC_W   (ACC_W),
-            .M0_W    (M0_W),
-            .SHIFT_W (SHIFT_W)
+            .ACC_W (ACC_W),
+            .M0_W  (M0_W)
         ) u_stage1 (
-            .clk          (clk),
-            .rst_n        (rst_n),
-            .datapath_en  (datapath_en),
-
-            .valid_in     (valid_in),
-            .tlast_in     (tlast_in),
-
-            .din_vec_1    (din_vec[gen_i*ACC_W +: ACC_W]),
-
-            .act_mode     (act_mode),
-            .quant_m0     (quant_m0),
-
-            .valid_out    (w_valid_stage1[gen_i]),
-            .tlast_out    (w_tlast_stage1[gen_i]),
-
-            .int32_A_Mul  (w_stage1_data[gen_i])
+            .i_clk         (i_clk),
+            .i_rst_n       (i_rst_n),
+            .i_soft_rst    (i_soft_rst),
+            .i_datapath_en (i_datapath_en),
+            .i_act_mode    (i_act_mode),
+            .i_din         ($signed(i_din_vec[ch*ACC_W +: ACC_W])),
+            .i_quant_m0    (i_quant_m0),
+            .o_mul_out     (w_stage1_data[ch])
         );
-
-        // ----------------------------------------------------------------
-        // Stage 2 Instance
-        // ----------------------------------------------------------------
 
         PPU_Stage2 #(
             .DATA_W  (DATA_W),
@@ -160,39 +121,22 @@ generate
             .M0_W    (M0_W),
             .SHIFT_W (SHIFT_W)
         ) u_stage2 (
-            .clk          (clk),
-            .rst_n        (rst_n),
-            .datapath_en  (datapath_en),
-
-            .valid_in     (w_valid_stage1[gen_i]),
-            .tlast_in     (w_tlast_stage1[gen_i]),
-
-            .int32_A_Mul  (w_stage1_data[gen_i]),
-
-            .out_zp       (out_zp),
-            .quant_shift  (quant_shift),
-
-            .valid_out    (w_valid_stage2[gen_i]),
-            .tlast_out    (w_tlast_stage2[gen_i]),
-
-            .dout_vec_1   (w_stage2_data[gen_i])
+            .i_clk         (i_clk),
+            .i_rst_n       (i_rst_n),
+            .i_soft_rst    (i_soft_rst),
+            .i_datapath_en (i_datapath_en),
+            .i_mul_in      (w_stage1_data[ch]),
+            .i_out_zp      ($signed(i_out_zp)),
+            .i_quant_shift (i_quant_shift),
+            .o_dout        (w_stage2_data[ch])
         );
 
-        // ----------------------------------------------------------------
-        // Pack Channel Output
-        // ----------------------------------------------------------------
-
-        assign dout_vec[gen_i*DATA_W +: DATA_W] =
-               w_stage2_data[gen_i];
-
+        assign o_dout_vec[ch*DATA_W +: DATA_W] = w_stage2_data[ch];
     end
-
 endgenerate
 
 // ------------------------------------------------------------------------
-// Section 9: endmodule & Nettype Restore
+// endmodule & Nettype Restore
 // ------------------------------------------------------------------------
-
 endmodule
-
 `default_nettype wire
