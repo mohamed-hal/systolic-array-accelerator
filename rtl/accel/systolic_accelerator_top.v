@@ -7,8 +7,8 @@
 //                AI accelerator integrating Modules 1-11 (AXI4-Lite control,
 //                dual AXI4-Stream ingress, skew/grid/deskew, K-tile accum,
 //                2-stage vector PPU, and standalone AXI4-Stream egress IP).
-// Clock Domain : clk
-// Reset Type   : Synchronous active-low (rst_n)
+// Clock Domain : i_clk
+// Reset Type   : Synchronous active-low (i_rst_n)
 // ============================================================================
 
 // ------------------------------------------------------------------------
@@ -38,48 +38,48 @@ module systolic_accelerator_top #(
     parameter integer USE_OP_ISOL   = 0
 ) (
     // Clocks and Resets
-    input  wire                   clk,
-    input  wire                   rst_n,
+    input  wire                   i_clk,
+    input  wire                   i_rst_n,
 
     // Control / Handshake (AXI4-Lite Slave & AXI4-Stream Ingress/Egress)
-    input  wire                   s_axil_awvalid,
-    output wire                   s_axil_awready,
-    input  wire                   s_axil_wvalid,
-    output wire                   s_axil_wready,
-    output wire                   s_axil_bvalid,
-    input  wire                   s_axil_bready,
-    input  wire                   s_axil_arvalid,
-    output wire                   s_axil_arready,
-    output wire                   s_axil_rvalid,
-    input  wire                   s_axil_rready,
-    input  wire                   s_axis_act_tvalid,
-    input  wire                   s_axis_act_tlast,
-    output wire                   s_axis_act_tready,
-    input  wire                   s_axis_w_tvalid,
-    input  wire                   s_axis_w_tlast,
-    input  wire                   s_axis_w_tuser,
-    output wire                   s_axis_w_tready,
-    output wire                   m_axis_out_tvalid,
-    output wire                   m_axis_out_tlast,
-    input  wire                   m_axis_out_tready,
+    input  wire                   i_s_axil_awvalid,
+    output wire                   o_s_axil_awready,
+    input  wire                   i_s_axil_wvalid,
+    output wire                   o_s_axil_wready,
+    output wire                   o_s_axil_bvalid,
+    input  wire                   i_s_axil_bready,
+    input  wire                   i_s_axil_arvalid,
+    output wire                   o_s_axil_arready,
+    output wire                   o_s_axil_rvalid,
+    input  wire                   i_s_axil_rready,
+    input  wire                   i_s_axis_act_tvalid,
+    input  wire                   i_s_axis_act_tlast,
+    output wire                   o_s_axis_act_tready,
+    input  wire                   i_s_axis_w_tvalid,
+    input  wire                   i_s_axis_w_tlast,
+    input  wire                   i_s_axis_w_tuser,
+    output wire                   o_s_axis_w_tready,
+    output wire                   o_m_axis_out_tvalid,
+    output wire                   o_m_axis_out_tlast,
+    input  wire                   i_m_axis_out_tready,
 
     // Data Inputs
-    input  wire [AXIL_AW-1:0]     s_axil_awaddr,
-    input  wire [AXIL_DW-1:0]     s_axil_wdata,
-    input  wire [(AXIL_DW/8)-1:0] s_axil_wstrb,
-    input  wire [AXIL_AW-1:0]     s_axil_araddr,
-    input  wire [N*DATA_W-1:0]    s_axis_act_tdata,
-    input  wire [N*DATA_W-1:0]    s_axis_w_tdata,
+    input  wire [AXIL_AW-1:0]     i_s_axil_awaddr,
+    input  wire [AXIL_DW-1:0]     i_s_axil_wdata,
+    input  wire [(AXIL_DW/8)-1:0] i_s_axil_wstrb,
+    input  wire [AXIL_AW-1:0]     i_s_axil_araddr,
+    input  wire [N*DATA_W-1:0]    i_s_axis_act_tdata,
+    input  wire [N*DATA_W-1:0]    i_s_axis_w_tdata,
 
     // Data Outputs
-    output wire [AXIL_DW-1:0]     s_axil_rdata,
-    output wire [N*DATA_W-1:0]    m_axis_out_tdata,
+    output wire [AXIL_DW-1:0]     o_s_axil_rdata,
+    output wire [N*DATA_W-1:0]    o_m_axis_out_tdata,
 
     // Status / Error / Interrupt Outputs
-    output wire [1:0]             s_axil_bresp,
-    output wire [1:0]             s_axil_rresp,
-    output wire                   done_irq,
-    output wire                   busy_flag
+    output wire [1:0]             o_s_axil_bresp,
+    output wire [1:0]             o_s_axil_rresp,
+    output wire                   o_done_irq,
+    output wire                   o_busy_flag
 );
 
     // ------------------------------------------------------------------------
@@ -171,7 +171,7 @@ module systolic_accelerator_top #(
     // Continuous Assignments
     // ------------------------------------------------------------------------
     // Live STATUS[0] busy flag exported at top level
-    assign busy_flag = w_fsm_busy;
+    assign o_busy_flag = w_fsm_busy;
 
     // ------------------------------------------------------------------------
     // Combinational & Sequential always Blocks
@@ -208,25 +208,25 @@ module systolic_accelerator_top #(
         .AXIL_AW (AXIL_AW),
         .AXIL_DW (AXIL_DW)
     ) u_axil_if (
-        .clk            (clk),
-        .rst_n          (rst_n),
-        .s_axil_awaddr  (s_axil_awaddr),
-        .s_axil_awvalid (s_axil_awvalid),
-        .s_axil_awready (s_axil_awready),
-        .s_axil_wdata   (s_axil_wdata),
-        .s_axil_wstrb   (s_axil_wstrb),
-        .s_axil_wvalid  (s_axil_wvalid),
-        .s_axil_wready  (s_axil_wready),
-        .s_axil_bresp   (s_axil_bresp),
-        .s_axil_bvalid  (s_axil_bvalid),
-        .s_axil_bready  (s_axil_bready),
-        .s_axil_araddr  (s_axil_araddr),
-        .s_axil_arvalid (s_axil_arvalid),
-        .s_axil_arready (s_axil_arready),
-        .s_axil_rdata   (s_axil_rdata),
-        .s_axil_rresp   (s_axil_rresp),
-        .s_axil_rvalid  (s_axil_rvalid),
-        .s_axil_rready  (s_axil_rready),
+        .clk            (i_clk),
+        .rst_n          (i_rst_n),
+        .s_axil_awaddr  (i_s_axil_awaddr),
+        .s_axil_awvalid (i_s_axil_awvalid),
+        .s_axil_awready (o_s_axil_awready),
+        .s_axil_wdata   (i_s_axil_wdata),
+        .s_axil_wstrb   (i_s_axil_wstrb),
+        .s_axil_wvalid  (i_s_axil_wvalid),
+        .s_axil_wready  (o_s_axil_wready),
+        .s_axil_bresp   (o_s_axil_bresp),
+        .s_axil_bvalid  (o_s_axil_bvalid),
+        .s_axil_bready  (i_s_axil_bready),
+        .s_axil_araddr  (i_s_axil_araddr),
+        .s_axil_arvalid (i_s_axil_arvalid),
+        .s_axil_arready (o_s_axil_arready),
+        .s_axil_rdata   (o_s_axil_rdata),
+        .s_axil_rresp   (o_s_axil_rresp),
+        .s_axil_rvalid  (o_s_axil_rvalid),
+        .s_axil_rready  (i_s_axil_rready),
         .reg_wr_en      (w_reg_wr_en),
         .reg_wr_addr    (w_reg_wr_addr),
         .reg_wr_data    (w_reg_wr_data),
@@ -252,8 +252,8 @@ module systolic_accelerator_top #(
         .M0_W          (M0_W),
         .SHIFT_W       (SHIFT_W)
     ) u_reg_file (
-        .i_clk                 (clk),
-        .i_rst_n               (rst_n),
+        .i_clk                 (i_clk),
+        .i_rst_n               (i_rst_n),
         .i_reg_wr_en           (w_reg_wr_en),
         .i_reg_wr_strb         (w_reg_wr_strb),
         .i_reg_rd_en           (w_reg_rd_en),
@@ -280,7 +280,7 @@ module systolic_accelerator_top #(
         .o_out_zp              (w_out_zp),
         .o_quant_m0            (w_quant_m0),
         .o_quant_shift         (w_quant_shift),
-        .o_done_irq            (done_irq)
+        .o_done_irq            (o_done_irq)
     );
 
     // Module 9: Multi-Tile & K-Tiling Sequencer + (2*N - 1) Metadata Pipe
@@ -293,8 +293,8 @@ module systolic_accelerator_top #(
         .ROW_ADDR_W    (ROW_ADDR_W),
         .ROW_CNT_W     (ROW_CNT_W)
     ) u_fsm (
-        .i_clk             (clk),
-        .i_rst_n           (rst_n),
+        .i_clk             (i_clk),
+        .i_rst_n           (i_rst_n),
         .i_soft_rst        (w_soft_rst),
         .i_start_pulse     (w_start_pulse),
         .i_bias_en         (w_bias_en),
@@ -334,17 +334,17 @@ module systolic_accelerator_top #(
         .DATA_W (DATA_W),
         .ACC_W  (ACC_W)
     ) u_axis_slave (
-        .i_clk               (clk),
-        .i_rst_n             (rst_n),
+        .i_clk               (i_clk),
+        .i_rst_n             (i_rst_n),
         .i_soft_rst          (w_soft_rst),
         .i_bias_en           (w_bias_en),
-        .i_s_axis_act_tvalid (s_axis_act_tvalid),
-        .i_s_axis_act_tlast  (s_axis_act_tlast),
-        .o_s_axis_act_tready (s_axis_act_tready),
-        .i_s_axis_w_tvalid   (s_axis_w_tvalid),
-        .i_s_axis_w_tlast    (s_axis_w_tlast),
-        .i_s_axis_w_tuser    (s_axis_w_tuser),
-        .o_s_axis_w_tready   (s_axis_w_tready),
+        .i_s_axis_act_tvalid (i_s_axis_act_tvalid),
+        .i_s_axis_act_tlast  (i_s_axis_act_tlast),
+        .o_s_axis_act_tready (o_s_axis_act_tready),
+        .i_s_axis_w_tvalid   (i_s_axis_w_tvalid),
+        .i_s_axis_w_tlast    (i_s_axis_w_tlast),
+        .i_s_axis_w_tuser    (i_s_axis_w_tuser),
+        .o_s_axis_w_tready   (o_s_axis_w_tready),
         .i_fsm_act_pop       (w_fsm_act_pop),
         .i_fsm_w_pop         (w_fsm_w_pop),
         .i_load_bias_en      (w_load_bias_en),
@@ -355,8 +355,8 @@ module systolic_accelerator_top #(
         .o_w_last            (/* unconnected */),
         /* verilator lint_on PINCONNECTEMPTY */
         .o_bias_done         (w_bias_done),
-        .i_s_axis_act_tdata  (s_axis_act_tdata),
-        .i_s_axis_w_tdata    (s_axis_w_tdata),
+        .i_s_axis_act_tdata  (i_s_axis_act_tdata),
+        .i_s_axis_w_tdata    (i_s_axis_w_tdata),
         .o_act_vec           (w_act_vec),
         .o_w_vec             (w_w_vec),
         .o_bias_vec          (w_bias_vec)
@@ -367,8 +367,8 @@ module systolic_accelerator_top #(
         .N      (N),
         .LANE_W (ACT_LANE_W)
     ) u_act_skew (
-        .i_clk         (clk),
-        .i_rst_n       (rst_n),
+        .i_clk         (i_clk),
+        .i_rst_n       (i_rst_n),
         .i_datapath_en (w_datapath_en),
         .i_din_vec     (w_act_skew_din),
         .o_dout_vec    (w_act_skew_dout)
@@ -379,8 +379,8 @@ module systolic_accelerator_top #(
         .N      (N),
         .LANE_W (DATA_W)
     ) u_w_skew (
-        .i_clk         (clk),
-        .i_rst_n       (rst_n),
+        .i_clk         (i_clk),
+        .i_rst_n       (i_rst_n),
         .i_datapath_en (w_datapath_en),
         .i_din_vec     (w_w_vec),
         .o_dout_vec    (w_grid_w_col_vec)
@@ -393,8 +393,8 @@ module systolic_accelerator_top #(
         .ACC_W       (ACC_W),
         .USE_OP_ISOL (USE_OP_ISOL)
     ) u_grid (
-        .i_clk          (clk),
-        .i_rst_n        (rst_n),
+        .i_clk          (i_clk),
+        .i_rst_n        (i_rst_n),
         .i_datapath_en  (w_datapath_en),
         .i_swap_w_vec   (w_grid_swap_w_vec),
         .i_load_w_vec   (w_grid_load_w_vec),
@@ -409,8 +409,8 @@ module systolic_accelerator_top #(
         .N     (N),
         .ACC_W (ACC_W)
     ) u_deskew (
-        .i_clk         (clk),
-        .i_rst_n       (rst_n),
+        .i_clk         (i_clk),
+        .i_rst_n       (i_rst_n),
         .i_datapath_en (w_datapath_en),
         .i_din_vec     (w_grid_psum_bot_vec),
         .o_dout_vec    (w_deskew_out)
@@ -423,8 +423,8 @@ module systolic_accelerator_top #(
         .MAX_TILE_ROWS (MAX_TILE_ROWS),
         .ROW_ADDR_W    (ROW_ADDR_W)
     ) u_accum (
-        .i_clk           (clk),
-        .i_rst_n         (rst_n),
+        .i_clk           (i_clk),
+        .i_rst_n         (i_rst_n),
         .i_datapath_en   (w_datapath_en),
         .i_valid_in      (w_acc_valid),
         .i_tlast_in      (w_acc_tlast),
@@ -447,8 +447,8 @@ module systolic_accelerator_top #(
         .M0_W    (M0_W),
         .SHIFT_W (SHIFT_W)
     ) u_ppu (
-        .clk         (clk),
-        .rst_n       (rst_n),
+        .clk         (i_clk),
+        .rst_n       (i_rst_n),
         .datapath_en (w_datapath_en),
         .valid_in    (w_ppu_valid_in),
         .tlast_in    (w_ppu_tlast_in),
@@ -468,20 +468,20 @@ module systolic_accelerator_top #(
         .DATA_W        (DATA_W),
         .EGRESS_FIFO_D (EGRESS_FIFO_D)
     ) u_axis_master (
-        .i_clk            (clk),
-        .i_rst_n          (rst_n),
+        .i_clk            (i_clk),
+        .i_rst_n          (i_rst_n),
         .i_soft_rst       (w_soft_rst),
         .i_datapath_en    (w_datapath_en),
         .i_ppu_valid_in   (w_ppu_valid_out),
         .i_ppu_tlast_in   (w_ppu_tlast_out),
-        .i_m_axis_tready  (m_axis_out_tready),
+        .i_m_axis_tready  (i_m_axis_out_tready),
         .i_egress_ack     (w_egress_ack),
-        .o_m_axis_tvalid  (m_axis_out_tvalid),
-        .o_m_axis_tlast   (m_axis_out_tlast),
+        .o_m_axis_tvalid  (o_m_axis_out_tvalid),
+        .o_m_axis_tlast   (o_m_axis_out_tlast),
         .o_pipe_en        (w_pipe_en),
         .o_egress_pending (w_egress_pending),
         .i_ppu_data_in    (w_ppu_data_out),
-        .o_m_axis_tdata   (m_axis_out_tdata)
+        .o_m_axis_tdata   (o_m_axis_out_tdata)
     );
 
     // Simulation/Elaboration check: deskew latency must equal FSM metadata depth
