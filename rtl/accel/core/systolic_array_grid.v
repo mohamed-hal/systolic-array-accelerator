@@ -1,24 +1,24 @@
 // ============================================================================
 // Project      : 2D Systolic Array AI Accelerator (IEEE CASS Track 8)
 // Module       : systolic_array_grid
-// Author       : Member 1 (RTL - Systolic Core & Alignment)
+// Author       : Member 1 (RTL - Systolic Core & Gate 6 Bring-Up)
 // Created      : 2026-11-27
 // Description  : Parameterized N x N weight-stationary systolic array mesh
 //                instantiating mac_pe cells with west-to-east activation/ctrl
 //                forwarding, north-to-south partial sums, and column weights.
-// Clock Domain : i_clk
+// Clock Domain : i_clk (50 MHz)
 // Reset Type   : Synchronous active-low (i_rst_n)
 // ============================================================================
 
-// ----------------------------------------------------------------------------
-// 2. Compiler Directives
-// ----------------------------------------------------------------------------
+// ------------------------------------------------------------------------
+// Compiler Directives
+// ------------------------------------------------------------------------
 `timescale 1ns / 1ps
 `default_nettype none
 
-// ----------------------------------------------------------------------------
-// 3. Module Declaration & Port List
-// ----------------------------------------------------------------------------
+// ------------------------------------------------------------------------
+// Module Declaration & Port List
+// ------------------------------------------------------------------------
 module systolic_array_grid #(
     parameter integer N           = 4,
     parameter integer DATA_W      = 8,
@@ -43,30 +43,40 @@ module systolic_array_grid #(
     output wire [N*ACC_W-1:0]  o_psum_bot_vec
 );
 
-// ----------------------------------------------------------------------------
-// 4. Parameters & Localparams
-// ----------------------------------------------------------------------------
-// None
+// ------------------------------------------------------------------------
+// Parameters & Localparams
+// ------------------------------------------------------------------------
+// None (all parameters declared in ANSI module header)
 
-// ----------------------------------------------------------------------------
-// 5. Internal Signal Declarations
-// ----------------------------------------------------------------------------
+// ------------------------------------------------------------------------
+// Internal Signal Declarations
+// ------------------------------------------------------------------------
 // Horizontal Systolic Interconnects (West-to-East)
-wire [DATA_W-1:0] w_act_h    [0:N-1][0:N];
-wire              w_swap_h   [0:N-1][0:N];
-wire              w_load_h   [0:N-1][0:N];
+wire [DATA_W-1:0] w_act_h  [0:N-1][0:N];
+wire              w_swap_h [0:N-1][0:N];
+wire              w_load_h [0:N-1][0:N];
 
 // Vertical Systolic Interconnects (North-to-South)
-wire [ACC_W-1:0]  w_psum_v   [0:N][0:N-1];
-wire [DATA_W-1:0] w_w_col    [0:N-1];
+wire [ACC_W-1:0]  w_psum_v [0:N][0:N-1];
+wire [DATA_W-1:0] w_w_col  [0:N-1];
 
 // Generate Loop Indices
-genvar r;
-genvar c;
+genvar            r;
+genvar            c;
 
-// ----------------------------------------------------------------------------
-// 6. Continuous Assignments
-// ----------------------------------------------------------------------------
+// ------------------------------------------------------------------------
+// Continuous Assignments
+// ------------------------------------------------------------------------
+// Boundary unpacking handled via generate blocks in Section 8
+
+// ------------------------------------------------------------------------
+// Combinational & Sequential always Blocks
+// ------------------------------------------------------------------------
+// None (purely structural mesh of registered mac_pe cells)
+
+// ------------------------------------------------------------------------
+// Sub-Module Instantiations & generate Blocks
+// ------------------------------------------------------------------------
 // Unpack West Boundary (Column 0) and North/South Boundaries
 generate
     for (r = 0; r < N; r = r + 1) begin : gen_west_bnd
@@ -82,14 +92,6 @@ generate
     end
 endgenerate
 
-// ----------------------------------------------------------------------------
-// 7. Combinational & Sequential always Blocks
-// ----------------------------------------------------------------------------
-// None (purely structural mesh of registered mac_pe cells)
-
-// ----------------------------------------------------------------------------
-// 8. Sub-Module Instantiations & generate Blocks
-// ----------------------------------------------------------------------------
 // 2D Mesh of N x N Weight-Stationary Processing Elements
 generate
     for (r = 0; r < N; r = r + 1) begin : gen_row
@@ -116,8 +118,8 @@ generate
     end
 endgenerate
 
-// ----------------------------------------------------------------------------
-// 9. endmodule & Nettype Restore
-// ----------------------------------------------------------------------------
+// ------------------------------------------------------------------------
+// endmodule & Nettype Restore
+// ------------------------------------------------------------------------
 endmodule
 `default_nettype wire

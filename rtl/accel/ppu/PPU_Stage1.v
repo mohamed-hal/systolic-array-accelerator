@@ -1,186 +1,99 @@
 // ============================================================================
-// Project      : Systolic Array Accelerator
+// Project      : 2D Systolic Array AI Accelerator (IEEE CASS Track 8)
 // Module       : PPU_Stage1
-// Author       : Bassam Khodary
-// Created      : Bassam Khodary
-// Description  : Stage 1 of the vector post-processing unit.
-//                Performs activation and multiplication by quant_m0.
-// Clock Domain : clk (frequency not specified)
-// Reset Type   : Synchronous active-low (rst_n)
+// Author       : Bassam Khodary - Member 4 (RTL - PPU & Shared AXI4-Lite)
+// Created      : 2026-12-06
+// Description  : Stage 1 of a single vector PPU channel. Executes activation
+//                (Bypass / ReLU / LeakyReLU >>> 3) and 48-bit signed multiply
+//                with zero-extended unsigned quant_m0, advancing on datapath_en.
+// Clock Domain : i_clk (50 MHz)
+// Reset Type   : Synchronous active-low (i_rst_n) & safe clear (i_soft_rst)
 // ============================================================================
 
 // ------------------------------------------------------------------------
-// Section 2: Compiler Directives
+// Compiler Directives
 // ------------------------------------------------------------------------
-
 `timescale 1ns / 1ps
 `default_nettype none
 
 // ------------------------------------------------------------------------
-// Section 3: Module Declaration & Port List
+// Module Declaration & Port List
 // ------------------------------------------------------------------------
-
 module PPU_Stage1 #(
-    parameter N       = 4,
-    parameter DATA_W  = 8,
-    parameter ACC_W   = 32,
-    parameter M0_W    = 16,
-    parameter SHIFT_W = 5
+    parameter integer ACC_W = 32,
+    parameter integer M0_W  = 16
 ) (
-    // --------------------------------------------------------------------
     // Clocks and Resets
-    // --------------------------------------------------------------------
+    input  wire                        i_clk,
+    input  wire                        i_rst_n,
+    input  wire                        i_soft_rst,
 
-    input  wire                       clk,
-    input  wire                       rst_n,
+    // Control / Handshake
+    input  wire                        i_datapath_en,
+    input  wire [1:0]                  i_act_mode,
 
-    // --------------------------------------------------------------------
-    // Control Inputs
-    // --------------------------------------------------------------------
-
-    input  wire                       datapath_en,
-    input  wire                       valid_in,
-    input  wire                       tlast_in,
-
-    // --------------------------------------------------------------------
     // Data Inputs
-    // --------------------------------------------------------------------
+    input  wire signed [ACC_W-1:0]     i_din,
+    input  wire [M0_W-1:0]             i_quant_m0,
 
-    input  wire signed [ACC_W-1:0]    din_vec_1,
-
-    // --------------------------------------------------------------------
-    // Activation and Quantization Controls
-    // --------------------------------------------------------------------
-
-    input  wire [1:0]                 act_mode,
-    input  wire [M0_W-1:0]            quant_m0,
-
-    // --------------------------------------------------------------------
-    // Control Outputs
-    // --------------------------------------------------------------------
-
-    output reg                        valid_out,
-    output reg                        tlast_out,
-
-    // --------------------------------------------------------------------
     // Data Outputs
-    // --------------------------------------------------------------------
-
-    output reg signed [M0_W+ACC_W-1:0] int32_A_Mul
+    output reg  signed [ACC_W+M0_W-1:0] o_mul_out
 );
 
 // ------------------------------------------------------------------------
-// Section 4: Parameters & Localparams
+// Parameters & Localparams
 // ------------------------------------------------------------------------
-
-// Parameters are declared in the module parameter list.
-
-// ------------------------------------------------------------------------
-// Section 5: Internal Signal Declarations
-// ------------------------------------------------------------------------
-
-// Activation and Multiplication Signals
-
-wire signed [M0_W+ACC_W-1:0] w_out_next;
-wire signed [M0_W:0]         w_m0_extended;
-
-// Combinational Activation Register
-
-reg signed [ACC_W-1:0]       c_passed;
+localparam integer MUL_W = ACC_W + M0_W;
 
 // ------------------------------------------------------------------------
-// Section 6: Continuous Assignments
+// Internal Signal Declarations
 // ------------------------------------------------------------------------
-
-// Extend Quantization Multiplier
-
-assign w_m0_extended = $signed({1'b0, quant_m0});
-
-// Multiplication Result
-
-assign w_out_next = c_passed * w_m0_extended;
+// Combinational Activation & Signed Multiply Signals
+reg  signed [ACC_W-1:0] c_act_val;
+wire signed [M0_W:0]    w_m0_ext;
+wire signed [MUL_W-1:0] w_mul_next;
 
 // ------------------------------------------------------------------------
-// Section 7: Combinational & Sequential always Blocks
+// Continuous Assignments
 // ------------------------------------------------------------------------
-
-// ------------------------------------------------------------------------
-// Stage 1: Activation + Multiplication Pipeline Register
-// ------------------------------------------------------------------------
-
-always @(posedge clk) begin
-
-    if (!rst_n) begin
-
-        int32_A_Mul <= 0;
-        valid_out   <= 1'b0;
-        tlast_out   <= 1'b0;
-
-    end
-    else if (datapath_en) begin
-
-        int32_A_Mul <= w_out_next;
-        valid_out   <= valid_in;
-        tlast_out   <= tlast_in;
-
-    end
-
-end
+// Zero-extend unsigned M0 to signed (M0_W + 1)-bit operand and multiply
+assign w_m0_ext   = $signed({1'b0, i_quant_m0});
+assign w_mul_next = c_act_val * w_m0_ext;
 
 // ------------------------------------------------------------------------
-// Activation Passing Logic
+// Combinational & Sequential always Blocks
 // ------------------------------------------------------------------------
-
+// Combinational activation selection (00/11: Bypass, 01: ReLU, 10: LeakyReLU)
 always @(*) begin
+    case (i_act_mode)
+        2'b01 : begin
+            c_act_val = i_din[ACC_W-1] ? {ACC_W{1'b0}} : i_din;
+        end
+        2'b10 : begin
+            c_act_val = i_din[ACC_W-1] ? (i_din >>> 3) : i_din;
+        end
+        default : begin
+            c_act_val = i_din;
+        end
+    endcase
+end
 
-    c_passed = din_vec_1;
-
-    if (act_mode == 2'b00 || act_mode == 2'b11) begin
-
-        c_passed = din_vec_1;
-
+// Stage 1 pipeline register gated by i_datapath_en
+always @(posedge i_clk) begin
+    if (!i_rst_n || i_soft_rst) begin
+        o_mul_out <= {MUL_W{1'b0}};
+    end else if (i_datapath_en) begin
+        o_mul_out <= w_mul_next;
     end
-    else if (act_mode == 2'b01) begin
-
-        if (din_vec_1[ACC_W-1]) begin
-
-            c_passed = 0;
-
-        end
-        else begin
-
-            c_passed = din_vec_1;
-
-        end
-
-    end
-    else if (act_mode == 2'b10) begin
-
-        if (din_vec_1[ACC_W-1]) begin
-
-            c_passed = din_vec_1 >>> 3;
-
-        end
-        else begin
-
-            c_passed = din_vec_1;
-
-        end
-
-    end
-
 end
 
 // ------------------------------------------------------------------------
-// Section 8: Sub-Module Instantiations & generate Blocks
+// Sub-Module Instantiations & generate Blocks
 // ------------------------------------------------------------------------
-
-// No sub-module instantiations or generate blocks in this module.
+// None
 
 // ------------------------------------------------------------------------
-// Section 9: endmodule & Nettype Restore
+// endmodule & Nettype Restore
 // ------------------------------------------------------------------------
-
 endmodule
-
 `default_nettype wire
