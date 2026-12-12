@@ -3,7 +3,7 @@
 # Script       : scripts/run_all_modelsim.ps1
 # Description  : One-click Windows PowerShell full regression runner:
 #                1) Regenerates golden vectors (model/golden_model.py)
-#                2) Compiles and lints all 21 RTL/FPGA Verilog files (vlog -lint)
+#                2) Compiles and lints all 24 RTL/FPGA Verilog files (vlog -lint)
 #                3) Runs all 11 unit & SPI testbenches
 #                4) Runs tb_systolic_top for BOTH N=4 and N=8 (T1-T7)
 #                5) Runs tb_stage15_rom_demo (Tang Primer 25K bring-up top)
@@ -30,7 +30,7 @@ Pop-Location
 
 Write-Host ""
 Write-Host "====================================================================" -ForegroundColor Cyan
-Write-Host "  2) Compiling & Linting All 21 RTL/FPGA Modules (vlog -lint)" -ForegroundColor Cyan
+Write-Host "  2) Compiling & Linting All 24 RTL/FPGA Modules (vlog -lint)" -ForegroundColor Cyan
 Write-Host "====================================================================" -ForegroundColor Cyan
 Push-Location $WorkDir
 vlib work | Out-Null
@@ -56,12 +56,15 @@ $RtlFiles = @(
     "rtl/spi/spi_reg_file.v",
     "rtl/spi/spi_master_core.v",
     "rtl/spi/axi_lite_spi_master.v",
+    "fpga/font5x7_rom.v",
+    "fpga/img32x32_rom.v",
+    "fpga/st7735_lcd_ctrl.v",
     "fpga/stage15_rom_demo_top.v"
 )
 
 foreach ($f in $RtlFiles) {
     $fullPath = Join-Path $RepoRoot $f
-    $out = & vlog -lint -work work $fullPath 2>&1
+    $out = & vlog -lint "+define+SIMULATION" -work work $fullPath 2>&1
     if ($LASTEXITCODE -ne 0) {
         $out | ForEach-Object { Write-Host $_ }
         Write-Host "[FAIL] vlog -lint failed on $f" -ForegroundColor Red
@@ -163,5 +166,5 @@ Invoke-Sim -Label "tb_stage15_rom_demo"   -SimArgs @("tb_stage15_rom_demo")
 Pop-Location
 Write-Host ""
 Write-Host "====================================================================" -ForegroundColor Green
-Write-Host "  ALL 14 SIMULATION RUNS & 21 RTL LINT CHECKS PASSED (0 ERRORS)!" -ForegroundColor Green
+Write-Host "  ALL 14 SIMULATION RUNS & 24 RTL LINT CHECKS PASSED (0 ERRORS)!" -ForegroundColor Green
 Write-Host "====================================================================" -ForegroundColor Green

@@ -201,7 +201,7 @@ spi_reg_file #(
     .i_tx_empty     (w_tx_empty),
     .i_rx_full      (w_rx_full),
     .i_rx_empty     (w_rx_empty),
-    .i_core_busy    (w_core_busy),
+    .i_core_busy    (w_core_busy || r_tx_start),
     .i_core_rx_done (w_core_rx_done),
     .o_tx_push      (w_tx_push),
     .o_rx_pop       (w_rx_pop),

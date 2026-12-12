@@ -1,132 +1,243 @@
 # Spec2Signoff — 2D Systolic Array AI Accelerator & SPI Master IP
 
-![Verilog](https://img.shields.io/badge/RTL-Verilog-blue)
+![Verilog](https://img.shields.io/badge/RTL-Verilog--2001-blue)
 ![FPGA](https://img.shields.io/badge/FPGA-Tang%20Primer%2025K%20(GW5A--LV25)-orange)
 ![Precision](https://img.shields.io/badge/INT8%C3%97INT8%E2%86%92INT32-requantized%20to%20INT8-green)
-![Spec](https://img.shields.io/badge/Spec-v1.2%20(v1.1%20freeze%20%2B%20errata)-lightgrey)
+![Sim](https://img.shields.io/badge/ModelSim-14%2F14%20PASS%20(N%3D4%20%26%20N%3D8)-brightgreen)
+![Timing](https://img.shields.io/badge/Gowin%20PnR-0%20Violations%20%40%2050%20MHz-brightgreen)
+![CoreFmax](https://img.shields.io/badge/Core%20Fmax-85.7%20MHz-cyan)
 ![Track](https://img.shields.io/badge/IEEE%20CASS-Track%208-purple)
 
-A weight-stationary **N × N systolic-array INT8 accelerator** (N = 4 on board, N = 8 in simulation) and a reusable **AXI4-Lite SPI Master** (Modes 0–3), built by Team **Spec2Signoff** (10 engineers: 8 RTL + 2 DV) for the IEEE CASS Student Design Competition, Track 8.
+A parameterized, weight-stationary **N × N systolic-array INT8 AI accelerator** (`N = 4` live on silicon, `N = 8` verified in simulation) paired with a standalone **AXI4-Lite SPI Master IP** (Modes 0–3), built by Team **Spec2Signoff** (10 engineers: 8 RTL + 2 DV) for the **IEEE CASS Student Design Competition — Track 8 (AI-Driven Hardware)**.
 
-> **Rule of precedence.** The specification has two parts: Part I (frozen v1.1 body) and Part II (Errata **E1–E3** + Rules **R1–R19**). **If they conflict, Part II governs.** Verilog fragments in Part I are historical only — write RTL from the rules, never from the fragments.
+Both custom IPs are synthesized, placed-and-routed, and **verified live on hardware** on a **Sipeed Tang Primer 25K (`GW5A-LV25MG121NES`)** board executing bit-exact `4×8×4` GEMM verification and real-time `32×32` 4-channel `3×3` CNN convolution (`36,864 MACs` in `0.08 ms`, **76% live measured array utilization**) rendered onto a `0.96"` ST7735S IPS LCD through our own SPI Master IP.
+
+> **Rule of precedence.** The specification has two parts: Part I (frozen v1.1 body) and Part II (Errata **E1–E3** + Rules **R1–R19**). **If they conflict, Part II governs.** Verilog fragments in Part I are historical only — RTL follows Part II strictly.
 
 ---
 
-## 1. System at a glance
+## 1. System at a Glance
 
 ![System overview](docs/img/01_system_overview.svg)
 
-| | |
+| Category | Specification & Verified Silicon Result |
 |---|---|
-| **Compute** | INT8 × INT8 → INT32 MAC, shadow-weight PEs, zero bubbles between K-tiles |
-| **Tiling** | `Mtile × N` output tiles, `TK = ⌈K/N⌉` K-tiles accumulated in INT32, `TM × TP` tiles per single Start |
-| **Post-processing** | Bypass / ReLU / LeakyReLU → × M0 (16b, zero-extended) → Round-Half-Up shift → + out_zp → clamp [−128, 127] |
-| **Interfaces** | AXI4-Stream in (activations, weights + bias), AXI4-Stream out, AXI4-Lite control |
-| **Lossless stall** | one enable, `datapath_en = pipe_en && advance`; `pipe_en` never leaves control_fsm / Egress |
-| **Latency** | skew + grid + deskew = 2N−1 · + accum = 2N · + PPU = 2N+2 active cycles (first `tvalid` at 2N+3) |
-| **Target** | Tang Primer 25K, 50 MHz, 28 DSP18 (24 estimated for N = 4 → DSP is the binding resource) |
+| **Compute Core** | INT8 × INT8 → INT32 Weight-Stationary MAC array (`M1–M4`), double-buffered shadow weights, zero bubbles between K-tiles |
+| **Tiling Engine** | `Mtile × N` output tiles, `TK = ⌈K/N⌉` K-tiles accumulated in INT32, `TM × TP` tiles per single `start` (`M5`, `M9`) |
+| **Fused 2-Stage PPU** | Bias add → Bypass / ReLU / LeakyReLU (`PPU_Stage1`) → `× M0` (16b) → single-shifter algebraic Round-Half-Up `(x >>> s) + x[s-1]` + `out_zp` → INT8 clamp `[−128, 127]` (`PPU_Stage2`) |
+| **Standard Interfaces** | AXI4-Stream ingress (activations, weights + `tuser` bias), AXI4-Stream egress (depth-3 skid FIFO), AXI4-Lite control/status |
+| **Lossless Stall** | Unified `datapath_en = pipe_en && advance`; `pipe_en` never leaves `control_fsm` / `axi_stream_master_if` |
+| **Pipeline Latency** | skew + grid + deskew = `2N−1` · + accum = `2N` · + PPU = `2N+2` active cycles (first `tvalid` at `2N+3`) |
+| **SPI Master IP** | Standalone AXI4-Lite SPI Master (`M13–M16`), full-duplex Modes 0–3, depth-8 TX/RX FIFOs, auto-feed — drives the ST7735S LCD at **12.5 MHz** on board |
+| **Silicon Target** | Sipeed **Tang Primer 25K (`GW5A-LV25MG121NES`)** @ 50 MHz — **19% Logic**, **9% FF (0 Latches)**, **27% BSRAM**, **58% DSP (16/28)**, **0 Setup/Hold Violations**, **85.7 MHz Core Fmax** |
 
-### Deliverables by stage
+### Deliverables by Stage
 
 | Stage | Scope | Status |
 |---|---|---|
-| **1** | 16 RTL modules, bit-exact Python golden model, ModelSim unit + top tests, lint/coverage (Gates 0–5, 7) | ☐ |
-| **1.5** | Gowin synthesis → P&R → bitstream → board demo, in parallel with Stage 1 (Gate 6) | ☐ |
-| **2** | PicoRV32 SoC integration, dual SPI (TF Card + LCD) — **deferred** | — |
+| **Stage 1** | 16 RTL modules (`M1–M16`), bit-exact Python golden model (`model/golden_model.py`), ModelSim unit + SPI + top regressions (`N=4` & `N=8`, 14/14 PASS, 0 lint warnings) | ✅ **Done** |
+| **Stage 1.5** | Gowin synthesis → P&R (0 violations) → bitstream → **live 4-page interactive hardware prototype** on Tang Primer 25K (GEMM scoreboard + 32×32 4-ch Conv2D + 3 PMODs) | ✅ **Done (Hardware Verified)** |
+| **Stage 2** | PicoRV32 SoC integration, dual SPI (TF Card + LCD) — **deferred** | — |
 
 ---
 
-## 2. Architecture
+## 2. Architecture & Critical-Path Optimizations
 
-### 2.1 Systolic grid, skew and deskew
+### 2.1 Systolic Grid, Skew and Deskew (`M1–M4`)
 
 ![Systolic grid](docs/img/02_systolic_grid.svg)
 
 - Activations flow **west → east**, partial sums **north → south**, weights are **stationary** (`w_active`) with a one-deep `w_shadow` for the next K-tile.
 - `act_skew` delays lane *r* by *r* active cycles. The 10-bit lane carries `{load_w, swap_w, act[7:0]}` so control pulses stay in lockstep with data (E1/R8: `act_vec[r]` = bits `[(r+1)*DATA_W−1 : r*DATA_W]`).
-- `w_skew` delays column *c* by *c* cycles so `Wnext[r][c]` reaches PE[r][c] at exactly `t = r + c`.
-- `deskew_unit` delays column *c* by `N−1−c` cycles, so a full row reaches `accum_bank` on the same cycle.
+- `w_skew` delays column *c* by *c* cycles so `Wnext[r][c]` reaches `PE[r][c]` at `t = r + c`.
+- `deskew_unit` delays column *c* by `N−1−c` cycles so a full row reaches `accum_bank` on the same cycle.
 
-### 2.2 K-tiling schedule
+### 2.2 K-Tiling Schedule (`M5`)
 
 ![K-tiling schedule](docs/img/04_k_tiling_schedule.svg)
 
-- Loop order is **j (outer) → i (inner) → k (innermost)** (R18), so all `i` tiles of one `j` reuse the same weight set and `acc_mem` never holds more than `Mtile` rows (depth = `MAX_TILE_ROWS`, independent of TK).
+- Loop order is **j (outer) → i (inner) → k (innermost)** (R18), so all `i` tiles of one `j` reuse the same weight set and `acc_mem` never holds more than `Mtile` rows (`MAX_TILE_ROWS`, independent of `TK`).
 - **Lead invariant:** `s_axis_w` leads `s_axis_act` by exactly one K-tile. Lead 0 stalls via `need_w_preload`; lead ≥ 2 cannot be buffered.
-- With `bias_en = 1` the producer sends 4 beats with `tuser = 1` per output tile; with `bias_en = 0` the packet is omitted and `ST_LOAD_BIAS` is skipped.
-- Per-tile fixed overhead: **4 + N + (2N + 2)** cycles.
+- With `bias_en = 1`, the producer sends `N` beats with `tuser = 1` per output tile; with `bias_en = 0`, the packet is omitted and `ST_LOAD_BIAS` is skipped.
+- Per-tile fixed overhead: **`4 + N + (2N + 2)`** cycles.
 
-### 2.3 Control FSM
+### 2.3 Control FSM (`M9`)
 
 ![Control FSM](docs/img/03_control_fsm.svg)
 
-| Rule | What it pins down |
+| Rule | Normative Requirement |
 |---|---|
-| R1 | `datapath_en` = `pipe_en` ∧ per-state advance; everything in M1–M6 + meta pipe holds on 0 |
-| R2 / R3 | Activation / weight pop strobes (`LOAD_BIAS` pop is **not** gated by `datapath_en`, else deadlock) |
-| R4 / R5 | `load_w_ctrl` / `swap_w_ctrl` one-cycle N-bit pulses at `row_cnt == 0` |
-| R9 / R10 | Metadata word `{valid, first_k, last_k, row_idx, tlast_meta}`, depth 2N−1; `tlast` is counter-derived, never taken from `s_axis_*_tlast` |
-| R17 / R19 | Reset/clear scopes; `row_cnt` / `k_cnt` advance only in COMPUTE |
+| R1 | `datapath_en = pipe_en && advance`; all datapath registers in M1–M6 + metadata pipe hold on `0` |
+| R2 / R3 | Activation / weight pop strobes (`ST_LOAD_BIAS` pop is **not** gated by `datapath_en`, avoiding deadlock) |
+| R4 / R5 | `load_w_ctrl` / `swap_w_ctrl` one-cycle `N`-bit pulses at `preload_cnt == 0` / `row_cnt == 0` |
+| R9 / R10 | Metadata word `{valid, first_k, last_k, row_idx, tlast_meta}`, depth `2N−1`; `tlast` is counter-derived |
+| R17 / R19 | Soft-reset clear scopes; `row_cnt` / `k_cnt` advance only in `ST_COMPUTE` |
 
-### 2.4 Egress flow control (Module 8)
+### 2.4 Egress Flow Control (`M8`)
 
-Depth-3 skid FIFO, `pipe_en <= (next_occ <= 1)` registered, FIFO pop never gated by `pipe_en` / `datapath_en`:
+Depth-3 skid FIFO with registered `pipe_en <= (next_occ <= 1)`, where FIFO pop is never gated by `pipe_en` / `datapath_en`:
 
-| occ | free | tvalid | next `pipe_en` | state |
+| `occ` | Free | `tvalid` | Next `pipe_en` | State |
 |---|---|---|---|---|
-| 0 | 3 | 0 | 1 | empty |
-| 1 | 2 | 1 | 1 | full-rate streaming |
-| 2 | 1 | 1 | 0 | threshold: last slot reserved for the in-flight beat |
-| 3 | 0 | 1 | 0 | full, zero overflow possible |
+| 0 | 3 | 0 | 1 | Empty |
+| 1 | 2 | 1 | 1 | Full-rate streaming |
+| 2 | 1 | 1 | 0 | Threshold: last slot reserved for in-flight beat |
+| 3 | 0 | 1 | 0 | Full, zero overflow guaranteed |
+
+### 2.5 Silicon Optimizations Applied
+
+- **PPU Critical-Path Algebra (`rtl/accel/ppu/PPU_Stage2.v`):** Replaced the 48-bit left barrel shifter, dual 48-bit adders, and magnitude comparators with the bit-exact two's-complement Round-Half-Up identity `(x >>> s) + x[s-1]` fused directly into the `out_zp` carry-in plus sign-extension clamp detection.
+  - **Result:** Standalone `systolic_accelerator_top` core **Fmax improved `66.9 → 85.7 MHz` (+28%)** and **ALUs dropped `729 → 537` (−26%)**, verified with **0 mismatches** across all `N=4` & `N=8` ModelSim suites.
+- **SPI Status Glitch Fix (`rtl/spi/axi_lite_spi_master.v`):** Fixed a 1-cycle false-idle window on `SPI_STATUS[6]` (`busy`) during auto-feed launch by driving `.i_core_busy(w_core_busy || r_tx_start)`.
 
 ---
 
-## 3. Register maps
+## 3. Tang Primer 25K Live Silicon Prototype (`fpga/`)
 
-### Accelerator (`0x00–0x1C`, AXI4-Lite, SLVERR on invalid access)
+The Stage 1.5 hardware demo (`fpga/stage15_rom_demo_top.v`) runs **both custom IPs together on one chip** — `systolic_accelerator_top` (`N=4`) and `axi_lite_spi_master` (`M16`) — executing two live workloads back-to-back on silicon without resetting the accelerator:
+
+1. **Workload 1 — Golden `4×8×4` GEMM Verification (`TK=2`, Bias + ReLU):**
+   - Hardware sequencer configures `systolic_accelerator_top` over AXI4-Lite, streams 4 INT32 biases + 8 weight beats + 8 activation beats, and checks every output beat + `TLAST` bit-exact against the TFLite-verified golden reference (`CYC = 28`, `ACT = 8`).
+2. **Workload 2 — Real-Time `32×32` 4-Channel `3×3` CNN Convolution:**
+   - Immediately reconfigures the accelerator over AXI4-Lite (`TM=64, TP=1, TK=3, Mtile=16, ReLU=ON, shift=1`) and streams all `1,024` `3×3` `im2col` patches of a `32×32` handwritten digit `'8'` from a 4-lane stall-free ROM (`fpga/img32x32_rom.v`).
+   - All 4 systolic columns compute 4 distinct filters **in parallel in a single pass**:
+     - **Col 0 (`ORIG`):** Identity filter
+     - **Col 1 (`DX`):** Sobel-X vertical edge detector
+     - **Col 2 (`DY`):** Sobel-Y horizontal edge detector
+     - **Col 3 (`EDG`):** Isotropic Laplacian `[-1,-1,-1; -1,+8,-1; -1,-1,-1]` edge detector
+   - **Performance:** `36,864 MACs` in **`~4,048` cycles (`0.08 ms` @ 50 MHz)** with **`76%` live hardware-measured array utilization** (`ACTIVE_CYC_CNT / CYCLE_CNT = 3,072 / 4,048`), written into an on-chip Dual-Port BSRAM framebuffer and drawn onto the ST7735S LCD through `axi_lite_spi_master` at **12.5 MHz**.
+
+### 3.1 Physical Hardware Plug-In Map (`fpga/tang_primer_25k.cst`)
+
+| Connector / Control | Module | Function |
+|---|---|---|
+| **Top PMOD Slot** *(next to USB-A)* | **Sipeed 0.96" ST7735S IPS LCD PMOD** (`160×80`) | Live 4-page status & CNN output display driven by `M16` SPI Master IP (`12.5 MHz`) |
+| **Middle PMOD Slot** *(between caps)* | **Sipeed PMOD-LEDx8** *(active-low)* | `[0]` PASS · `[1]` FAIL · `[2]` CONV_DONE · `[3]` LCD_RDY · `[5:4]` Active Page · `[6]` RUN# bit0 · `[7]` 1.5 Hz Heartbeat |
+| **Bottom PMOD Slot** *(next to USB-C)* | **Sipeed PMOD-BTN 4+4** *(active-low)* | `BTN0` Page 1 (Metrics) · `BTN1` Page 2 (GEMM) · `BTN2` Page 3 (Input→Edge) · `BTN3` Page 4 (4-Ch Maps) |
+| **Dock `S1` (`H11`) / `S2` (`H10`)** | Onboard Push-Buttons | `S1` Full System Reset · `S2` Re-run both GEMM + 32×32 Conv2D live (`RUN#` increments) |
+
+### 3.2 Interactive 4-Page LCD Interface (`fpga/st7735_lcd_ctrl.v`)
+
+- **Page 1/4 (`BTN0`) — System Metrics:** Live clock, core Fmax, DSP/LUT utilization, Conv2D total/active cycles, hardware-computed `ARRAY UTIL: 76 PCT`, `36K MACS / 0.08 MS`, and `RUN#` counter.
+- **Page 2/4 (`BTN1`) — Golden GEMM Proof:** Displays all 4 packed INT8 output rows (`R0`–`R3`) with per-row `[OK]` / `[ERR]` flags, `PASS/FAIL` banner, and `CYC` / `ACT` counters.
+- **Page 3/4 (`BTN2`) — Live Systolic CNN (`INPUT → OUT:EDG`):** Side-by-side `64×64` upscaled `32×32` input digit `'8'` and live hardware Laplacian edge map from the systolic array.
+- **Page 4/4 (`BTN3`) — 4-Column Parallel Feature Maps:** All 4 columns rendered simultaneously (`ORIG`, `DX` Sobel-X, `DY` Sobel-Y, `EDG` Laplacian).
+
+### 3.3 Post-PnR Silicon Resource & Timing Summary (Gowin EDA `V1.9.12.04`)
+
+| Metric | Measured (`stage15_rom_demo_top`) | Budget / Status |
+|---|---|---|
+| **Logic (LUT4 + ALU)** | `4,172 / 23,040` (`3,508 LUT + 664 ALU`) | **19%** (81% free) |
+| **Registers (FF / Latches)** | `1,987 / 23,280` (`1,974 Logic FF + 13 I/O FF`) | **9%** (**0 Latches**) |
+| **BSRAM** | `15 / 56` | **27%** (Accum + 4-lane ROM + 4-ch FB) |
+| **DSP Macros** | `16 / 28` | **58%** (Well below 24-DSP estimate) |
+| **Setup / Hold Violations** | `0 / 0` (`TNS = 0.000 ns`) | **100% Timing Clean @ 50 MHz** |
+| **System / Core Fmax** | `52.1–63.0 MHz` demo / **`85.7 MHz` accelerator core** | Critical path of demo is in LCD renderer, not accelerator |
+
+---
+
+## 4. Register Maps
+
+### Accelerator (`0x00–0x1C`, AXI4-Lite, `SLVERR` on invalid access)
 
 | Offset | Name | Acc | Fields |
 |---|---|---|---|
-| 0x00 | CTRL | W | [0] start · [1] soft_rst · [2] done_clear (write-1-to-pulse) |
-| 0x04 | STATUS | R | [0] busy · [1] done (sticky level, drives `done_irq`) · [2] stall_flag · [3] tile_done (clr on read) |
-| 0x08 | TILE_CFG | R/W | [7:0] cfg_tk (1–255) · [15:8] cfg_m_rows (N–16) |
-| 0x0C | PPU_CFG | R/W | [1:0] act_mode · [2] bias_en · [15:8] out_zp |
-| 0x10 | QUANT_CFG | R/W | [15:0] quant_m0 · [20:16] quant_shift |
-| 0x14 | CYCLE_CNT | R | cycles from start to last `m_axis_tlast` handshake |
-| 0x18 | ACTIVE_CYC_CNT | R | `datapath_en && ST_COMPUTE` cycles |
-| 0x1C | TILE_CNT | R/W | [7:0] cfg_tp · [15:8] cfg_tm |
+| `0x00` | `CTRL` | W | `[0]` start · `[1]` soft_rst · `[2]` done_clear *(write-1-to-pulse)* |
+| `0x04` | `STATUS` | R | `[0]` busy · `[1]` done *(sticky level, drives `done_irq`)* · `[2]` stall_flag · `[3]` tile_done *(clr on read)* |
+| `0x08` | `TILE_CFG` | R/W | `[7:0]` `cfg_tk` (1–255) · `[15:8]` `cfg_m_rows` (`N`–16) |
+| `0x0C` | `PPU_CFG` | R/W | `[1:0]` `act_mode` · `[2]` `bias_en` · `[15:8]` `out_zp` |
+| `0x10` | `QUANT_CFG` | R/W | `[15:0]` `quant_m0` · `[20:16]` `quant_shift` |
+| `0x14` | `CYCLE_CNT` | R | Cycles from `start` to last `m_axis_tlast` handshake |
+| `0x18` | `ACTIVE_CYC_CNT` | R | `datapath_en && ST_COMPUTE` cycles |
+| `0x1C` | `TILE_CNT` | R/W | `[7:0]` `cfg_tp` · `[15:8]` `cfg_tm` |
 
 Configuration is locked while `busy`, and retained across `start_pulse` and `soft_rst`.
 
-### SPI master (`0x00–0x10`)
-
-| Offset | Name | Acc | Notes |
-|---|---|---|---|
-| 0x00 | SPI_CTRL | R/W | cs_n, aux_dc, aux_rst_n, cpol, cpha, sample_delay[1:0], spi_irq_en |
-| 0x04 | SPI_STATUS | R | rx_valid, tx_empty, rx_overrun (clr on read), tx_full, busy |
-| 0x08 | SPI_CLK_DIV | R/W | 1–65535 (reset 124); `fSCLK = fclk / (2·(clk_div+1))`; 0 → SLVERR |
-| 0x0C | SPI_TX_DATA | W | push to depth-8 TX FIFO; SLVERR if full |
-| 0x10 | SPI_RX_DATA | R | pop RX FIFO; SLVERR if empty |
-
-Recommended `clk_div` @ 50 MHz: **124** (200 kHz, SD init) · **4** (5 MHz, normal) · 2 (8.33 MHz, LCD bursts).
-
----
-
-## 4. SPI Master IP (Modules 13–16)
+### SPI Master IP (`0x00–0x10`, Modules 13–16)
 
 ![SPI master](docs/img/06_spi_master.svg)
 
-`spi_cs_n` stays under software control (TF Card needs > 74 wake-up clocks and 512-byte block reads). The TX auto-feed lives only inside M16, and the launch interlock `~tx_start` is mandatory (R12) or a byte is lost. Edge rules (R11): MISO is sampled on the rising edge when `CPOL == CPHA`, on the falling edge otherwise; MOSI changes on the other edge; in CPHA = 1 the MSB is pre-driven and not shifted on the first edge.
+| Offset | Name | Acc | Notes |
+|---|---|---|---|
+| `0x00` | `SPI_CTRL` | R/W | `cs_n`, `aux_dc`, `aux_rst_n`, `cpol`, `cpha`, `sample_delay[1:0]`, `spi_irq_en` |
+| `0x04` | `SPI_STATUS` | R | `rx_valid`, `tx_empty`, `rx_overrun` *(clr on read)*, `tx_full`, `busy` |
+| `0x08` | `SPI_CLK_DIV` | R/W | `1–65535` (reset 124); `fSCLK = fclk / (2·(clk_div+1))`; `0` → `SLVERR` |
+| `0x0C` | `SPI_TX_DATA` | W | Push to depth-8 TX FIFO; `SLVERR` if full |
+| `0x10` | `SPI_RX_DATA` | R | Pop RX FIFO; `SLVERR` if empty |
+
+Recommended `clk_div` @ 50 MHz: **`124`** (200 kHz, SD init) · **`4`** (5 MHz, normal) · **`1`** (12.5 MHz, ST7735S LCD bursts).
 
 ---
 
-## 5. Stage 2 — SoC contract (deferred)
+## 5. Verification & Sign-Off Status
+
+All **24 RTL/FPGA Verilog files** pass `vlog -lint` with **0 errors and 0 warnings**, and all **14 ModelSim simulation runs** (`11` unit/SPI suites + `tb_systolic_top` for `N=4` & `N=8` + `tb_stage15_rom_demo`) pass with **0 mismatches**:
+
+| Suite | Scope | Result |
+|---|---|---|
+| `tb_mac_pe` .. `tb_control_fsm` | Unit verification for `M1–M11` (MAC, skew/deskew, grid, accum, PPU, AXI-S slave/master, AXI-Lite, regfile, FSM) | ✅ **10/10 PASS** |
+| `tb_spi_master` (`S1–S4`) | SPI Modes 0–3, `clk_div` clamp, FIFOs, `rx_overrun`, manual `cs_n`, aux pins, busy interlock | ✅ **PASS** |
+| `tb_systolic_top` (`T1–T7`, `N=4`) | Full top-level: `TK=1/4`, `TM×TP`, zero-padding, random backpressure, R17.1 `soft_rst`, saturation/ties/ReLU/LeakyReLU, back-to-back layers | ✅ **PASS (0 mismatches)** |
+| `tb_systolic_top` (`T1–T7`, `N=8`) | Parameterized 64-bit `8×8` top-level without touching RTL | ✅ **PASS (0 mismatches)** |
+| `tb_stage15_rom_demo` | End-to-end Tang Primer 25K top-level (GEMM scoreboard + 32×32 Conv2D + LCD SPI + button page switching) | ✅ **PASS** |
+
+| Gate | Topic | Owner | Status |
+|---|---|---|---|
+| 0 | Lint clean (`vlog -lint` / `verilator --lint-only -Wall`), 0 warnings | RTL Owners | ✅ **PASS (24/24)** |
+| 1 | 100% bit-exact: Unit (`U1–U8`), SPI (`S1–S4`), Top (`T1–T7`) vs `golden_model.py` | M9, M10 | ✅ **PASS (14/14)** |
+| 2 | Protocol checkers (`chk_common.svh`: ARM IHI0051 AXIS stability, `tlast`, latency) | M9, M10 | ✅ **PASS** |
+| 3 | `N = 4` and `N = 8` without modifying RTL | M10 | ✅ **PASS** |
+| 4 | Zero-bubble K-tiling + live utilization counter (`76%` measured on hardware Conv2D) | M3, M10 | ✅ **PASS** |
+| 5 | Repo freeze & sign-off tag | Team Leader | ☐ |
+| 6 | Gowin synthesis/P&R (`0` violations @ 50 MHz) + **live Tang Primer 25K prototype** | M1 / Team | ✅ **PASS (Verified on Silicon)** |
+| 7 | Coverage + multi-seed regression | M10 | ☐ |
+| 8 | Final report, slides, demo video | Team | ☐ |
+
+---
+
+## 6. Quick Start
+
+### 6.1 Run Full ModelSim Regression & Lint (Windows PowerShell)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/run_all_modelsim.ps1
+```
+
+This single script:
+1. Regenerates golden vectors via `python model/golden_model.py` (`N=4` & `N=8`).
+2. Compiles and lints all 24 RTL/FPGA Verilog files (`vlog -lint`, fails on any warning).
+3. Runs all 11 unit + SPI testbenches, `tb_systolic_top` (`N=4` and `N=8`), and `tb_stage15_rom_demo`.
+
+### 6.2 Verilator Lint (Linux / WSL / Git Bash)
+
+```bash
+bash scripts/lint.sh
+```
+
+### 6.3 Build & Flash Tang Primer 25K Bitstream (Gowin EDA `V1.9.12+`)
+
+**Option A — Command-Line One-Shot Build (`gw_sh`):**
+```powershell
+cd fpga
+gw_sh.exe build_gowin.tcl
+# Output bitstream: fpga/impl/pnr/tang_primer_25k_demo.fs
+```
+
+**Option B — Gowin FPGA Designer GUI:**
+1. Open `fpga/tang_primer_25k_demo.gprj` in Gowin EDA.
+2. In **Project → Configuration → Place & Route → Dual-Purpose Pin**, ensure **`CPU`**, **`SSPI`**, **`READY`**, and **`DONE`** are checked as regular IO (required for `i_clk=E2`, `o_led_ready=E8`, `o_led_done=D7`).
+3. Run **Synthesize** → **Place & Route** → **Programmer**.
+4. In Gowin Programmer, set **Operation** to **`External Flash Mode`** (`exFlash Erase,Program,Verify`, Generic Flash) and program `fpga/impl/pnr/tang_primer_25k_demo.fs` so the demo boots standalone on USB-C power.
+
+---
+
+## 7. Stage 2 — SoC Contract (Deferred)
 
 ![SoC](docs/img/05_soc_stage2.svg)
 
 | Region | Base | Slave |
 |---|---|---|
-| Trap | `0x0000_0000` | `soc_axil_default_slave` (SLVERR, never hangs) |
+| Trap | `0x0000_0000` | `soc_axil_default_slave` (`SLVERR`, never hangs) |
 | Accelerator | `0x4000_0000` | `systolic_accelerator_top` |
 | SPI Master | `0x4001_0000` | `axi_lite_spi_master` |
 | Stream PIO | `0x4002_0000` | `soc_stream_pio` |
@@ -137,87 +248,61 @@ Mandatory CPU overrides: `PROGADDR_RESET = 0x8000_0000`, `PROGADDR_IRQ = 0x8000_
 
 ---
 
-## 6. Verification and sign-off
+## 8. Team & Ownership
 
-| Suite | Scope |
-|---|---|
-| U1–U8 | mac_pe, grid, skew/deskew, accum_bank, ppu_vector, axi_stream_slave_if, tb_egress, axi_lite_slave_if, control_fsm |
-| S1–S4 | SPI Modes 0–3, clk_div clamp, FIFOs, rx_overrun, manual cs_n, aux pins |
-| T1 | 4×4×4 (TK = 1): 2N−1 lockstep, bias on/off |
-| T2 | 4×16×4 (TK = 4): K-accumulation, single bias, zero-bubble swap |
-| T3 | 12×16×8: TM × TP sequencing, Mtile > N |
-| T4 | 7×11×5: zero-padding |
-| T5 | 8×16×8: random backpressure on all three streams + mid-stream `soft_rst` |
-| T6 | 8×8×8: saturation, ties, ReLU/Leaky, out_zp |
-| T7 | back-to-back layers without reset |
-
-| Gate | Topic | Owner | Status |
-|---|---|---|---|
-| 0 | `verilator --lint-only -Wall`, zero new warnings | every RTL owner | ☐ |
-| 1 | 100 % bit-exact: U1–U8, S1–S4, T1–T7 | M9, M10 | ☐ |
-| 2 | Protocol checks in `chk_common.svh` (AXIS stability, tlast vs counters, LATENCY == META_DEPTH) | M9, M10 | ☐ |
-| 3 | N = 4 and N = 8 without touching RTL | M10 | ☐ |
-| 4 | Zero-bubble waveform on T2 + utilization report | M3, M10 | ☐ |
-| 5 | Repo freeze, tag `v1.1-stage1-signoff` | Team Leader | ☐ |
-| 6 | Gowin synthesis/P&R, WNS ≥ 0 at 50 MHz, bitstream demo | M1 | ☐ |
-| 7 | ≥ 90 % coverage + seeded regression (e.g. 40/40 PASS) | M10 | ☐ |
-| 8 | Report, slides, demo script | Team Leader + M10 | ☐ |
-
-**Pre-handoff entry criteria** (before any RTL goes to DV): (1) Gate 0 lint clean, (2) a ~50-line standalone smoke test of reset defaults and basic handshakes, independent of `golden_model.py`.
-
----
-
-## 7. Quick start (targets provided by the Makefile)
-
-```bash
-make lint                 # Gate 0, all 16 modules
-make smoke M=control_fsm  # pre-handoff smoke test
-make unit TB=tb_egress    # one unit testbench
-make vectors N=4          # golden model -> vectors/N4 (use N=8 for 64-bit streams)
-make top T=T2             # top-level test case
-make spi                  # S1–S4
-make regress SEEDS=40     # Gate 7 runner
-make cov                  # coverage report
-```
-
----
-
-## 8. Team and ownership
-
-| # | Role | Files |
+| # | Role | Modules / Files |
 |---|---|---|
 | 1 | Systolic core + Gate 6 | `mac_pe`, `systolic_array_grid`, `fpga/*` |
-| 2 | Ingress + skew | `skew_unit`, `deskew_unit`, `axi_stream_slave_if` |
-| 3 | K-tiling + top | `accum_bank`, `systolic_accelerator_top`, Day-1 skeletons |
-| 4 | PPU + AXI-Lite | `ppu_vector`, `axi_lite_slave_if` (critical path, Day 4) |
+| 2 | Ingress + skew/deskew | `skew_unit`, `deskew_unit`, `axi_stream_slave_if` (`sync_fifo`, `bias_collector`) |
+| 3 | K-tiling + top | `accum_bank`, `systolic_accelerator_top` |
+| 4 | PPU + AXI-Lite | `ppu_vector` (`PPU_Stage1`, `PPU_Stage2`), `axi_lite_slave_if` |
 | 5 | Egress + regs | `axi_stream_master_if`, `accel_reg_file` |
 | 6 | Control FSM | `control_fsm` |
 | 7 | SPI FIFOs/regs/top | `spi_fifo`, `spi_reg_file`, `axi_lite_spi_master`, `spi_slave_bfm` |
 | 8 | SPI core | `spi_master_core`, `tb_spi_master` |
-| 9 | DV 1 | `golden_model.py`, `chk_common.svh`, U1–U5 |
-| 10 | DV 2 | U6–U8, top TB, regression runner |
-
-Ownership is enforced through `CODEOWNERS`. Branches are `feat/m09-control-fsm` style, `main` is protected, and every PR needs lint + smoke test + one reviewer. Any port or Part II change needs a PR with owner and Team Leader approval.
+| 9 | DV 1 | `golden_model.py`, `chk_common.svh`, `U1–U5` |
+| 10 | DV 2 | `U6–U8`, `tb_systolic_top`, regression runner |
 
 ---
 
-## 9. Open clarifications (resolve on Day 1, log in `docs/clarifications.md`)
+## 9. Repository Layout
 
-1. **PRELOAD_W0 counter.** R4 requires a one-cycle `load_w_ctrl` at `row_cnt == 0` in `ST_PRELOAD_W0`, but R19 freezes `row_cnt` there. Add a dedicated `preload_cnt` (0..N−1) so the pulse fires once and the FSM knows when N weight rows were popped.
-2. **Rule count.** The cover page says R1–R19, Part 3 says R1–R18. R19 exists and is normative.
-3. **§6.3 throughput example.** It uses 148 cycles of array time; the Gate 4 overhead formula (4 + N + 2N+2 per tile) suggests re-checking the number against `golden_model.py`.
-4. **Team size cap.** Confirm in writing with the organiser (CASS allows 3–10, SSCS Egypt announcements cite 1–4).
+```text
+├── rtl/
+│   ├── accel/
+│   │   ├── systolic_accelerator_top.v       # M12 Top-level AI Accelerator
+│   │   ├── core/                            # M1–M5: mac_pe, systolic_array_grid, skew_unit, deskew_unit, accum_bank
+│   │   ├── ppu/                             # M6: ppu_vector, PPU_Stage1, PPU_Stage2 (85.7 MHz optimized)
+│   │   ├── axi_stream_slave_if/             # M7: axi_stream_slave_if, sync_fifo, bias_collector
+│   │   ├── axi_stream_master_if/            # M8: axi_stream_master_if (depth-3 skid FIFO)
+│   │   ├── fsm/                             # M9: control_fsm (zero-bubble K-tiling + R17.1 soft_rst)
+│   │   ├── axi_lite_slave_if/               # M10: axi_lite_slave_if
+│   │   └── accel_reg_file/                  # M11: accel_reg_file
+│   └── spi/                                 # M13–M16: spi_fifo, spi_reg_file, spi_master_core, axi_lite_spi_master
+├── fpga/
+│   ├── stage15_rom_demo_top.v               # Tang Primer 25K live GEMM + 32x32 4-ch Conv2D demo top
+│   ├── st7735_lcd_ctrl.v                    # 4-page interactive 0.96" ST7735S IPS LCD controller
+│   ├── img32x32_rom.v                       # 4-lane stall-free 32x32 digit '8' ROM
+│   ├── font5x7_rom.v                        # 5x7 ASCII bitmap font ROM
+│   ├── tang_primer_25k.cst                  # Verified 3-PMOD + Dock S1/S2 physical pin constraints
+│   ├── tang_primer_25k.sdc                  # 50 MHz timing constraints
+│   ├── tang_primer_25k_demo.gprj            # Gowin FPGA Designer project (relative paths)
+│   └── build_gowin.tcl                      # One-command Gowin synthesis + PnR + bitstream script
+├── model/
+│   └── golden_model.py                      # Bit-exact INT8 TFLite/gemmlowp reference & vector generator
+├── tb/                                      # 14 SystemVerilog testbenches + chk_common.svh + spi_slave_bfm.sv
+├── scripts/
+│   ├── run_all_modelsim.ps1                 # Full Windows ModelSim lint + 14-suite regression runner
+│   ├── lint.sh                              # Gate 0 Verilator -Wall lint script
+│   └── rtl.f                                # Complete 24-file RTL + FPGA filelist
+└── docs/
+    ├── img/                                 # Hand-authored SVG architecture diagrams
+    ├── specs/                               # Frozen Stage 1 RTL Specification
+    ├── standards/                           # RTL coding & formatting guidelines
+    └── review/                              # Design & verification review reports
+```
 
 ---
 
-## 10. Repository layout & credits
-
-- Accelerator RTL: `rtl/accel/` (`systolic_accelerator_top.v`, `core/`, `ppu/`, `fsm/`, `axi_stream_slave_if/`, `axi_stream_master_if/`, `accel_reg_file/`)
-- SPI Master RTL: `rtl/spi/`
-- Testbenches: `tb/`
-- Lint / scripts: `scripts/` (`lint.sh`, `rtl.f`)
-- Specs, standards & review reports: `docs/specs/`, `docs/standards/`, `docs/review/`
-
-IEEE CASS Student Design Competition, Track 8. Sources: Specification v1.2 (`docs/specs/`). Diagrams in `docs/img/` are hand-authored SVG and render natively on GitHub.
-
-License: _TBD by Team Leader_.
+**IEEE CASS Student Design Competition — Track 8 (AI-Driven Hardware)** · Team **Spec2Signoff**
+License: *TBD by Team Leader*.

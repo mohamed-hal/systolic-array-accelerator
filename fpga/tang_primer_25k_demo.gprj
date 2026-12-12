@@ -1,0 +1,35 @@
+<?xml version="1" encoding="UTF-8"?>
+<!DOCTYPE gowin-fpga-project>
+<Project>
+    <Template>FPGA</Template>
+    <Version>5</Version>
+    <Device name="GW5A-25A" pn="GW5A-LV25MG121NES">gw5a25a-000</Device>
+    <FileList>
+        <File path="../rtl/accel/core/mac_pe.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/accel/core/systolic_array_grid.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/accel/core/skew_unit.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/accel/core/deskew_unit.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/accel/core/accum_bank.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/accel/ppu/PPU_Stage1.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/accel/ppu/PPU_Stage2.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/accel/ppu/ppu_vector.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/accel/axi_stream_slave_if/sync_fifo.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/accel/axi_stream_slave_if/bias_collector.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/accel/axi_stream_slave_if/axi_stream_slave_if.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/accel/axi_stream_master_if/axi_stream_master_if.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/accel/fsm/control_fsm.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/accel/axi_lite_slave_if/axi_lite_slave_if.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/accel/accel_reg_file/accel_reg_file.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/accel/systolic_accelerator_top.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/spi/spi_fifo.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/spi/spi_reg_file.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/spi/spi_master_core.v" type="file.verilog" enable="1"/>
+        <File path="../rtl/spi/axi_lite_spi_master.v" type="file.verilog" enable="1"/>
+        <File path="font5x7_rom.v" type="file.verilog" enable="1"/>
+        <File path="img32x32_rom.v" type="file.verilog" enable="1"/>
+        <File path="st7735_lcd_ctrl.v" type="file.verilog" enable="1"/>
+        <File path="stage15_rom_demo_top.v" type="file.verilog" enable="1"/>
+        <File path="tang_primer_25k.cst" type="file.cst" enable="1"/>
+        <File path="tang_primer_25k.sdc" type="file.sdc" enable="1"/>
+    </FileList>
+</Project>

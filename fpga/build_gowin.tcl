@@ -1,0 +1,63 @@
+# ============================================================================
+# Project      : 2D Systolic Array AI Accelerator (IEEE CASS Track 8)
+# Script       : fpga/build_gowin.tcl
+# Target Board : Sipeed Tang Primer 25K (GW5A-LV25MG121NES / GW5A-25A)
+# Usage        : cd fpga && gw_sh.exe build_gowin.tcl
+# Output       : fpga/impl/pnr/tang_primer_25k_demo.fs
+# ============================================================================
+
+set_device -name GW5A-25A GW5A-LV25MG121NES
+
+# Accelerator RTL (M1-M12)
+add_file ../rtl/accel/core/mac_pe.v
+add_file ../rtl/accel/core/systolic_array_grid.v
+add_file ../rtl/accel/core/skew_unit.v
+add_file ../rtl/accel/core/deskew_unit.v
+add_file ../rtl/accel/core/accum_bank.v
+add_file ../rtl/accel/ppu/PPU_Stage1.v
+add_file ../rtl/accel/ppu/PPU_Stage2.v
+add_file ../rtl/accel/ppu/ppu_vector.v
+add_file ../rtl/accel/axi_stream_slave_if/sync_fifo.v
+add_file ../rtl/accel/axi_stream_slave_if/bias_collector.v
+add_file ../rtl/accel/axi_stream_slave_if/axi_stream_slave_if.v
+add_file ../rtl/accel/axi_stream_master_if/axi_stream_master_if.v
+add_file ../rtl/accel/fsm/control_fsm.v
+add_file ../rtl/accel/axi_lite_slave_if/axi_lite_slave_if.v
+add_file ../rtl/accel/accel_reg_file/accel_reg_file.v
+add_file ../rtl/accel/systolic_accelerator_top.v
+
+# SPI Master Peripheral IP (M13-M16)
+add_file ../rtl/spi/spi_fifo.v
+add_file ../rtl/spi/spi_reg_file.v
+add_file ../rtl/spi/spi_master_core.v
+add_file ../rtl/spi/axi_lite_spi_master.v
+
+# Tang Primer 25K Interactive AI Demo (ST7735S 4-Page LCD + Buttons + LEDx8)
+add_file font5x7_rom.v
+add_file img32x32_rom.v
+add_file st7735_lcd_ctrl.v
+add_file stage15_rom_demo_top.v
+
+# Physical & Timing Constraints
+add_file tang_primer_25k.cst
+add_file tang_primer_25k.sdc
+
+# Top Module & Optimization Options
+set_option -top_module stage15_rom_demo_top
+set_option -verilog_std sysv2017
+set_option -output_base_name tang_primer_25k_demo
+
+# Dual-purpose pin enables for Tang Primer 25K (E2=CPU/SSPI, E8=READY, D7=DONE)
+set_option -use_cpu_as_gpio 1
+set_option -use_sspi_as_gpio 1
+set_option -use_ready_as_gpio 1
+set_option -use_done_as_gpio 1
+
+# Timing-driven Synthesis & Place-and-Route optimization
+set_option -place_option 1
+set_option -route_option 1
+set_option -print_all_synthesis_warning 1
+
+# Run full Synthesis -> Place & Route -> Bitstream (.fs) generation
+run all
+exit

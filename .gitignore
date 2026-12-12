@@ -1,0 +1,25 @@
+# Gowin EDA build artifacts & local user files
+fpga/impl/
+fpga/*.gprj.user
+fpga/*.log
+
+# ModelSim / simulation outputs
+work/
+tb/work/
+transcript
+*.wlf
+*.vcd
+*.fst
+*.log
+
+# Python caches
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Local presentation / video assets (excluded from repo)
+docs/presentation/
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
