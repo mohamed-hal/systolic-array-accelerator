@@ -6,6 +6,8 @@
 // Description  : Stage 2 of a single vector PPU channel. Executes deterministic
 //                Round-Half-Up (ties toward +inf), arithmetic right shift,
 //                signed output zero-point addition, and signed INT8 clamping.
+//                Optimized single-shifter architecture: fuses round bit into
+//                zero-point carry-in and uses sign-bit reduction clamping.
 // Clock Domain : i_clk (50 MHz)
 // Reset Type   : Synchronous active-low (i_rst_n) & safe clear (i_soft_rst)
 // ============================================================================
@@ -45,44 +47,43 @@ module PPU_Stage2 #(
 // ------------------------------------------------------------------------
 // Parameters & Localparams
 // ------------------------------------------------------------------------
-localparam integer              MUL_W      = ACC_W + M0_W;
-localparam [DATA_W-1:0]         MAX_BITS   = {1'b0, {(DATA_W-1){1'b1}}};
-localparam [DATA_W-1:0]         MIN_BITS   = {1'b1, {(DATA_W-1){1'b0}}};
-localparam [SHIFT_W-1:0]        SHIFT_ZERO = {SHIFT_W{1'b0}};
-localparam [SHIFT_W-1:0]        SHIFT_ONE  = {{(SHIFT_W-1){1'b0}}, 1'b1};
-localparam signed [MUL_W-1:0]   ROUND_ONE  = {{(MUL_W-1){1'b0}}, 1'b1};
+localparam integer        MUL_W      = ACC_W + M0_W;
+localparam [DATA_W-1:0]   MAX_BITS   = {1'b0, {(DATA_W-1){1'b1}}};
+localparam [DATA_W-1:0]   MIN_BITS   = {1'b1, {(DATA_W-1){1'b0}}};
+localparam [SHIFT_W-1:0]  SHIFT_ZERO = {SHIFT_W{1'b0}};
+localparam [SHIFT_W-1:0]  SHIFT_ONE  = {{(SHIFT_W-1){1'b0}}, 1'b1};
 
 // ------------------------------------------------------------------------
 // Internal Signal Declarations
 // ------------------------------------------------------------------------
-// Sign-Extended Clamping Bounds
-wire signed [MUL_W-1:0] w_max_value;
-wire signed [MUL_W-1:0] w_min_value;
-
-// Rounding, Shift & Zero-Point Wires
-wire signed [MUL_W-1:0] w_round_bias;
-wire signed [MUL_W-1:0] w_rounded_val;
+// Optimized Single-Shifter Rounding, Zero-Point & Clamping Wires
+wire [SHIFT_W-1:0]      w_round_idx;
+wire                    w_round_bit;
 wire signed [MUL_W-1:0] w_shifted_val;
 wire signed [MUL_W-1:0] w_zp_ext;
+wire signed [MUL_W-1:0] w_round_ext;
 wire signed [MUL_W-1:0] w_shifted_zp_val;
+wire                    w_upper_all_zero;
+wire                    w_upper_all_one;
+wire                    w_in_range;
 
 // ------------------------------------------------------------------------
 // Continuous Assignments
 // ------------------------------------------------------------------------
-// Sign-extend saturation bounds to MUL_W
-assign w_max_value = $signed({{(MUL_W-DATA_W){1'b0}}, MAX_BITS});
-assign w_min_value = $signed({{(MUL_W-DATA_W){1'b1}}, MIN_BITS});
-
-// Round-Half-Up bias: (shift > 0) ? (1 << (shift - 1)) : 0
-assign w_round_bias = (i_quant_shift > SHIFT_ZERO) ?
-                      (ROUND_ONE << (i_quant_shift - SHIFT_ONE)) :
-                      {MUL_W{1'b0}};
-
-// Rounded sum, arithmetic right shift, and signed zero-point addition
-assign w_rounded_val    = i_mul_in + w_round_bias;
-assign w_shifted_val    = w_rounded_val >>> i_quant_shift;
+// Algebraically equivalent Round-Half-Up without a left barrel shifter:
+// (x + (1 << (s-1))) >>> s  ==  (x >>> s) + x[s-1]  for all non-overflow x.
+assign w_round_idx      = i_quant_shift - SHIFT_ONE;
+assign w_round_bit      = (i_quant_shift > SHIFT_ZERO) ? i_mul_in[w_round_idx] : 1'b0;
+assign w_shifted_val    = i_mul_in >>> i_quant_shift;
 assign w_zp_ext         = $signed({{(MUL_W-DATA_W){i_out_zp[DATA_W-1]}}, i_out_zp});
-assign w_shifted_zp_val = w_shifted_val + w_zp_ext;
+assign w_round_ext      = $signed({{(MUL_W-1){1'b0}}, w_round_bit});
+assign w_shifted_zp_val = w_shifted_val + w_zp_ext + w_round_ext;
+
+// Fast sign-extension range check for [-128, +127]: upper bits [MUL_W-1:DATA_W-1]
+// must be all 0s (non-negative in range) or all 1s (negative in range).
+assign w_upper_all_zero = ~(|w_shifted_zp_val[MUL_W-1:DATA_W-1]);
+assign w_upper_all_one  = &w_shifted_zp_val[MUL_W-1:DATA_W-1];
+assign w_in_range       = w_upper_all_zero | w_upper_all_one;
 
 // ------------------------------------------------------------------------
 // Combinational & Sequential always Blocks
@@ -92,12 +93,12 @@ always @(posedge i_clk) begin
     if (!i_rst_n || i_soft_rst) begin
         o_dout <= {DATA_W{1'b0}};
     end else if (i_datapath_en) begin
-        if (w_shifted_zp_val > w_max_value) begin
-            o_dout <= $signed(MAX_BITS);
-        end else if (w_shifted_zp_val < w_min_value) begin
+        if (w_in_range) begin
+            o_dout <= $signed(w_shifted_zp_val[DATA_W-1:0]);
+        end else if (w_shifted_zp_val[MUL_W-1]) begin
             o_dout <= $signed(MIN_BITS);
         end else begin
-            o_dout <= $signed(w_shifted_zp_val[DATA_W-1:0]);
+            o_dout <= $signed(MAX_BITS);
         end
     end
 end

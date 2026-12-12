@@ -1,62 +1,110 @@
 // ============================================================================
 // Project      : 2D Systolic Array AI Accelerator (IEEE CASS Track 8)
 // File         : tang_primer_25k.cst
-// Target Board : Sipeed Tang Primer 25K Dock (GW5A-LV25MG121NES / C1/I0)
+// Target Board : Sipeed Tang Primer 25K Dock (GW5A-LV25MG121NES / GW5A-25A)
 // Top Module   : stage15_rom_demo_top
-// Note         : Verify PMOD 1 / Dock LED pin assignments against your exact
-//                Tang Primer 25K Dock revision in Gowin FloorPlanner before
-//                programming. S1/S2 buttons on Tang Primer 25K Dock are
-//                active-high and require PULL_MODE=DOWN.
+// Hardware Plug-In Map (Verified against Sipeed TangPrimer-25K-example):
+//   - Top Slot    (next to USB-A) : Sipeed 0.96" ST7735S IPS LCD PMOD
+//   - Middle Slot (between caps)  : Sipeed PMOD-LEDx8 (Active-Low)
+//   - Bottom Slot (next to USB-C) : Sipeed Buttons PMOD (Active-Low, Pull-Up)
+//   - Dock S1 / S2                : H11 (Reset) / H10 (Re-run GEMM + Conv2D)
 // ============================================================================
 
 // ----------------------------------------------------------------------------
 // 50 MHz Onboard Crystal Oscillator Clock
 // ----------------------------------------------------------------------------
 IO_LOC  "i_clk" E2;
-IO_PORT "i_clk" IO_TYPE=LVCMOS33 PULL_MODE=NONE BANK_VCCIO=3.3;
+IO_PORT "i_clk" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=OFF BANK_VCCIO=3.3;
 
 // ----------------------------------------------------------------------------
-// User Push-Buttons on Tang Primer 25K Dock (Active-High, Pull-Down)
-//   S1 (H11) -> Reset button (i_btn_rst)
-//   S2 (H10) -> Re-run ROM demo button (i_btn_rerun)
+// Dock User Push-Buttons (Active-High, Internal Pull-Down)
+//   S1 (H11) -> Reset   |   S2 (H10) -> Re-run GEMM + 32x32 Conv2D
 // ----------------------------------------------------------------------------
 IO_LOC  "i_btn_rst" H11;
-IO_PORT "i_btn_rst" IO_TYPE=LVCMOS33 PULL_MODE=DOWN BANK_VCCIO=3.3;
+IO_PORT "i_btn_rst" IO_TYPE=LVCMOS33 PULL_MODE=DOWN DRIVE=OFF BANK_VCCIO=3.3;
 
 IO_LOC  "i_btn_rerun" H10;
-IO_PORT "i_btn_rerun" IO_TYPE=LVCMOS33 PULL_MODE=DOWN BANK_VCCIO=3.3;
+IO_PORT "i_btn_rerun" IO_TYPE=LVCMOS33 PULL_MODE=DOWN DRIVE=OFF BANK_VCCIO=3.3;
 
 // ----------------------------------------------------------------------------
-// Onboard Ready/Done Status LED (Tang Primer 25K Core/Dock)
+// Onboard Core Status LEDs (Requires use_ready_as_gpio=1 & use_done_as_gpio=1)
 // ----------------------------------------------------------------------------
-IO_LOC  "o_led_done" E8;
+IO_LOC  "o_led_ready" E8;
+IO_PORT "o_led_ready" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;
+
+IO_LOC  "o_led_done" D7;
 IO_PORT "o_led_done" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;
 
 // ----------------------------------------------------------------------------
-// PMOD 1 (J4 Header, 3.3V) - Digilent PMOD Type 2A SPI + Aux + Pass/Fail LEDs
-//   Top Row    : Pin1=G11 (CS_N), Pin2=D11 (MOSI), Pin3=B11 (MISO), Pin4=C11 (SCLK)
-//   Bottom Row : Pin7=G10 (AUX_DC), Pin8=D10 (AUX_RST_N), Pin9=B10 (LED_PASS), Pin10=C10 (LED_FAIL)
+// Bottom PMOD Slot (Next to USB-C / S2 / S1): Sipeed Buttons PMOD (Active-Low)
+//   BTN0..3 jump directly to LCD Pages 0..3 (both rows enabled with PULL_UP)
 // ----------------------------------------------------------------------------
-IO_LOC  "o_spi_cs_n" G11;
-IO_PORT "o_spi_cs_n" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8 BANK_VCCIO=3.3;
+IO_LOC  "i_pmod_btn_n[0]" G11;
+IO_PORT "i_pmod_btn_n[0]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=OFF BANK_VCCIO=3.3;
 
-IO_LOC  "o_spi_mosi" D11;
-IO_PORT "o_spi_mosi" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8 BANK_VCCIO=3.3;
+IO_LOC  "i_pmod_btn_n[1]" D11;
+IO_PORT "i_pmod_btn_n[1]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=OFF BANK_VCCIO=3.3;
 
-IO_LOC  "i_spi_miso" B11;
-IO_PORT "i_spi_miso" IO_TYPE=LVCMOS33 PULL_MODE=UP BANK_VCCIO=3.3;
+IO_LOC  "i_pmod_btn_n[2]" B11;
+IO_PORT "i_pmod_btn_n[2]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=OFF BANK_VCCIO=3.3;
 
-IO_LOC  "o_spi_sclk" C11;
-IO_PORT "o_spi_sclk" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;
+IO_LOC  "i_pmod_btn_n[3]" C11;
+IO_PORT "i_pmod_btn_n[3]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=OFF BANK_VCCIO=3.3;
 
-IO_LOC  "o_spi_aux_dc" G10;
-IO_PORT "o_spi_aux_dc" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;
+IO_LOC  "i_pmod_alt_n[0]" G10;
+IO_PORT "i_pmod_alt_n[0]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=OFF BANK_VCCIO=3.3;
 
-IO_LOC  "o_spi_aux_rst_n" D10;
-IO_PORT "o_spi_aux_rst_n" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8 BANK_VCCIO=3.3;
+IO_LOC  "i_pmod_alt_n[1]" D10;
+IO_PORT "i_pmod_alt_n[1]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=OFF BANK_VCCIO=3.3;
 
-IO_LOC  "o_led_pass" B10;
-IO_PORT "o_led_pass" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;
+IO_LOC  "i_pmod_alt_n[2]" B10;
+IO_PORT "i_pmod_alt_n[2]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=OFF BANK_VCCIO=3.3;
 
-IO_LOC  "o_led_fail" C10;
-IO_PORT "o_led_fail" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;
+IO_LOC  "i_pmod_alt_n[3]" C10;
+IO_PORT "i_pmod_alt_n[3]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=OFF BANK_VCCIO=3.3;
+
+// ----------------------------------------------------------------------------
+// Middle PMOD Slot (Between Capacitors): Sipeed PMOD-LEDx8 (Active-Low)
+//   [0]=PASS [1]=FAIL [2]=CONV_DONE [3]=LCD_RDY [4:5]=PAGE [6]=RUN0 [7]=HB
+// ----------------------------------------------------------------------------
+IO_LOC  "o_pmod_led_n[0]" A11;
+IO_PORT "o_pmod_led_n[0]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;
+
+IO_LOC  "o_pmod_led_n[1]" A10;
+IO_PORT "o_pmod_led_n[1]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;
+
+IO_LOC  "o_pmod_led_n[2]" E11;
+IO_PORT "o_pmod_led_n[2]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;
+
+IO_LOC  "o_pmod_led_n[3]" E10;
+IO_PORT "o_pmod_led_n[3]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;
+
+IO_LOC  "o_pmod_led_n[4]" K11;
+IO_PORT "o_pmod_led_n[4]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;
+
+IO_LOC  "o_pmod_led_n[5]" L11;
+IO_PORT "o_pmod_led_n[5]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;
+
+IO_LOC  "o_pmod_led_n[6]" L5;
+IO_PORT "o_pmod_led_n[6]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;
+
+IO_LOC  "o_pmod_led_n[7]" K5;
+IO_PORT "o_pmod_led_n[7]" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;
+
+// ----------------------------------------------------------------------------
+// Top PMOD Slot (Next to Big USB-A): Sipeed 0.96" ST7735S IPS LCD PMOD
+// ----------------------------------------------------------------------------
+IO_LOC  "o_lcd_cs_n" F5;
+IO_PORT "o_lcd_cs_n" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;
+
+IO_LOC  "o_lcd_mosi" G7;
+IO_PORT "o_lcd_mosi" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;
+
+IO_LOC  "o_lcd_dc" H8;
+IO_PORT "o_lcd_dc" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;
+
+IO_LOC  "o_lcd_sclk" H5;
+IO_PORT "o_lcd_sclk" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;
+
+IO_LOC  "o_lcd_rst_n" J5;
+IO_PORT "o_lcd_rst_n" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;

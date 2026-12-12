@@ -1,5 +1,5 @@
 // ============================================================================
-// Complete Stage 1 + Stage 1.5 RTL Filelist (Modules M1-M16)
+// Complete Stage 1 + Stage 1.5 RTL Filelist (Modules M1-M16 + Tang Primer 25K)
 // ============================================================================
 // Accelerator Core & Datapath (M1-M6)
 rtl/accel/core/mac_pe.v
@@ -27,5 +27,8 @@ rtl/spi/spi_reg_file.v
 rtl/spi/spi_master_core.v
 rtl/spi/axi_lite_spi_master.v
 
-// Stage 1.5 Tang Primer 25K (GW5A-LV25) Bring-Up Wrapper
+// Stage 1.5 Tang Primer 25K (GW5A-LV25) Interactive 3-PMOD Demo Package
+fpga/font5x7_rom.v
+fpga/img32x32_rom.v
+fpga/st7735_lcd_ctrl.v
 fpga/stage15_rom_demo_top.v
