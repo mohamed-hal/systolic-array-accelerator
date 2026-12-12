@@ -118,6 +118,12 @@ The Stage 1.5 hardware demo (`fpga/stage15_rom_demo_top.v`) runs **both custom I
 
 ### 3.2 Interactive 4-Page LCD Interface (`fpga/st7735_lcd_ctrl.v`)
 
+| Page 1/4 (`BTN0`) — Live System Metrics & 76% Utilization | Page 2/4 (`BTN1`) — Bit-Exact Golden 4×8×4 GEMM (`PASS`) |
+| :---: | :---: |
+| ![Page 1 System Metrics](docs/img/prototype/page1_sys_metrics_hd.png) | ![Page 2 GEMM Pass](docs/img/prototype/page2_gemm_pass_hd.png) |
+| **Page 3/4 (`BTN2`) — Live Systolic CNN (`INPUT → OUT:EDG`)** | **Page 4/4 (`BTN3`) — 4-Column Parallel Feature Maps** |
+| ![Page 3 Systolic CNN Edge](docs/img/prototype/page3_cnn_edge_hd.png) | ![Page 4 4-Ch Feature Maps](docs/img/prototype/page4_4ch_maps_hd.png) |
+
 - **Page 1/4 (`BTN0`) — System Metrics:** Live clock, core Fmax, DSP/LUT utilization, Conv2D total/active cycles, hardware-computed `ARRAY UTIL: 76 PCT`, `36K MACS / 0.08 MS`, and `RUN#` counter.
 - **Page 2/4 (`BTN1`) — Golden GEMM Proof:** Displays all 4 packed INT8 output rows (`R0`–`R3`) with per-row `[OK]` / `[ERR]` flags, `PASS/FAIL` banner, and `CYC` / `ACT` counters.
 - **Page 3/4 (`BTN2`) — Live Systolic CNN (`INPUT → OUT:EDG`):** Side-by-side `64×64` upscaled `32×32` input digit `'8'` and live hardware Laplacian edge map from the systolic array.
@@ -296,7 +302,7 @@ Mandatory CPU overrides: `PROGADDR_RESET = 0x8000_0000`, `PROGADDR_IRQ = 0x8000_
 │   ├── lint.sh                              # Gate 0 Verilator -Wall lint script
 │   └── rtl.f                                # Complete 24-file RTL + FPGA filelist
 └── docs/
-    ├── img/                                 # Hand-authored SVG architecture diagrams
+    ├── img/                                 # Hand-authored SVG architecture diagrams & prototype/ hardware photos
     ├── specs/                               # Frozen Stage 1 RTL Specification
     ├── standards/                           # RTL coding & formatting guidelines
     └── review/                              # Design & verification review reports
