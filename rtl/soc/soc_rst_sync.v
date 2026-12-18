@@ -34,7 +34,7 @@ module soc_rst_sync (
     //   freely replicates reset leaves locally instead of pinning to slow LW!
     (* syn_preserve = 1 *) reg r_rst_mid_sys_n;
     (* syn_preserve = 1 *) reg r_rst_mid_acc_n;
-    (* syn_maxfan = 24 *)  reg r_rst_cpu_n;
+    (* syn_maxfan = 12 *)  reg r_rst_cpu_n;
     (* syn_maxfan = 24 *)  reg r_rst_bus_n;
     (* syn_maxfan = 24 *)  reg r_rst_periph_n;
     (* syn_maxfan = 24 *)  reg r_rst_accel_n;

@@ -59,7 +59,7 @@ module soc_gpio_axil #(
     localparam [1:0] RESP_OKAY = 2'b00;
 
     reg                r_aw_seen;
-    reg  [AXIL_AW-1:0] r_awaddr;
+    reg  [3:0]         r_awidx;
     reg                r_w_seen;
     reg  [AXIL_DW-1:0] r_wdata;
     reg                r_bvalid;
@@ -75,27 +75,27 @@ module soc_gpio_axil #(
     wire               w_aw_hs;
     wire               w_w_hs;
     wire               w_wr_commit;
-    wire [AXIL_AW-1:0] w_wr_addr_eff;
+    wire [3:0]         w_wr_idx_eff;
     wire [AXIL_DW-1:0] w_wr_data_eff;
     wire               w_ar_hs;
 
     wire w_unused_sink;
-    assign w_unused_sink = &i_s_axil_wstrb;
+    assign w_unused_sink = (&i_s_axil_wstrb) ^ (^i_s_axil_awaddr[1:0]) ^ (^i_s_axil_araddr[1:0]);
 
     assign o_s_axil_awready = ~r_aw_seen & ~r_bvalid;
     assign o_s_axil_wready  = ~r_w_seen  & ~r_bvalid;
     assign w_aw_hs          = i_s_axil_awvalid & o_s_axil_awready;
     assign w_w_hs           = i_s_axil_wvalid  & o_s_axil_wready;
     assign w_wr_commit      = (r_aw_seen | w_aw_hs) & (r_w_seen | w_w_hs);
-    assign w_wr_addr_eff    = r_aw_seen ? r_awaddr : i_s_axil_awaddr;
-    assign w_wr_data_eff    = r_w_seen  ? r_wdata  : i_s_axil_wdata;
+    assign w_wr_idx_eff     = r_aw_seen ? r_awidx : i_s_axil_awaddr[5:2];
+    assign w_wr_data_eff    = r_w_seen  ? r_wdata : i_s_axil_wdata;
     assign o_s_axil_arready = ~r_rvalid;
     assign w_ar_hs          = i_s_axil_arvalid & o_s_axil_arready;
 
     always @(posedge i_clk) begin
         if (!i_rst_n) begin
             r_aw_seen <= 1'b0;
-            r_awaddr  <= {AXIL_AW{1'b0}};
+            r_awidx   <= 4'd0;
             r_w_seen  <= 1'b0;
             r_wdata   <= {AXIL_DW{1'b0}};
             r_bvalid  <= 1'b0;
@@ -118,7 +118,7 @@ module soc_gpio_axil #(
                 r_aw_seen <= 1'b0;
                 r_w_seen  <= 1'b0;
                 r_bvalid  <= 1'b1;
-                case (w_wr_addr_eff[5:2])
+                case (w_wr_idx_eff)
                     4'h0: r_led     <= w_wr_data_eff[9:0];
                     4'h3: r_scratch <= w_wr_data_eff;
                     default: ;
@@ -126,7 +126,7 @@ module soc_gpio_axil #(
             end else begin
                 if (w_aw_hs) begin
                     r_aw_seen <= 1'b1;
-                    r_awaddr  <= i_s_axil_awaddr;
+                    r_awidx   <= i_s_axil_awaddr[5:2];
                 end
                 if (w_w_hs) begin
                     r_w_seen <= 1'b1;

@@ -100,7 +100,7 @@ module soc_stream_pio #(
     reg                r_rdata_req;
     reg  [AXIL_DW-1:0] r_rdata;
     reg  [1:0]         r_rresp;
-    reg  [31:0]        r_beats_cnt;
+    reg  [15:0]        r_beats_cnt;
 
     wire               w_aw_hs;
     wire               w_w_hs;
@@ -173,7 +173,7 @@ module soc_stream_pio #(
             r_rdata_req      <= 1'b0;
             r_rdata          <= {AXIL_DW{1'b0}};
             r_rresp          <= RESP_OKAY;
-            r_beats_cnt      <= 32'd0;
+            r_beats_cnt      <= 16'd0;
         end else begin
             // Write response handshake
             if (r_bvalid && i_s_axil_bready) begin
@@ -206,7 +206,7 @@ module soc_stream_pio #(
 
             // Result beat counter
             if (w_out_pop) begin
-                r_beats_cnt <= r_beats_cnt + 32'd1;
+                r_beats_cnt <= r_beats_cnt + 16'd1;
             end
 
             // Read channel (registered 1-cycle RDATA pop cuts decoder -> accel path!)
@@ -233,7 +233,7 @@ module soc_stream_pio #(
                             r_rresp <= RESP_OKAY;
                         end
                         ADDR_BEATS[5:2]: begin
-                            r_rdata <= r_beats_cnt;
+                            r_rdata <= {16'd0, r_beats_cnt};
                             r_rresp <= RESP_OKAY;
                         end
                         default: begin

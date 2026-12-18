@@ -135,7 +135,7 @@ module soc_axil_decoder #(
     (* syn_maxfan = 16 *) reg                  r_wr_busy;
     reg  [2:0]           r_wr_sel;
     reg  [NUM_SLAVES-1:0] r_wr_oh;
-    reg  [31:0]          r_s_awaddr;
+    reg  [15:0]          r_s_awaddr;
     reg  [31:0]          r_s_wdata;
     reg  [3:0]           r_s_wstrb;
     reg  [NUM_SLAVES-1:0] r_s_awvalid;
@@ -158,7 +158,7 @@ module soc_axil_decoder #(
     assign w_wr_launch = (r_aw_cap | w_aw_hs) & (r_w_cap | w_w_hs);
     assign w_wr_oh_new = r_aw_cap ? r_wr_oh : w_aw_oh_comb;
 
-    assign o_s_awaddr  = r_s_awaddr;
+    assign o_s_awaddr  = {16'd0, r_s_awaddr};
     assign o_s_wdata   = r_s_wdata;
     assign o_s_wstrb   = r_s_wstrb;
     assign o_s_awvalid = r_s_awvalid;
@@ -174,7 +174,7 @@ module soc_axil_decoder #(
     // ------------------------------------------------------------------------
     (* syn_maxfan = 16 *) reg                  r_rd_busy;
     (* syn_maxfan = 16 *) reg  [2:0]           r_rd_sel;
-    reg  [31:0]          r_s_araddr;
+    reg  [15:0]          r_s_araddr;
     reg  [NUM_SLAVES-1:0] r_s_arvalid;
     reg                  r_m_rvalid;
     reg  [31:0]          r_m_rdata;
@@ -188,7 +188,7 @@ module soc_axil_decoder #(
     assign o_m_arready = ~r_rd_busy;
     assign w_ar_hs     = i_m_arvalid & o_m_arready;
 
-    assign o_s_araddr  = r_s_araddr;
+    assign o_s_araddr  = {16'd0, r_s_araddr};
     assign o_s_arvalid = r_s_arvalid;
 
     assign w_slv_r_cap = r_rd_busy & ~r_m_rvalid & i_s_rvalid[r_rd_sel];
@@ -201,7 +201,7 @@ module soc_axil_decoder #(
     genvar s;
     generate
         for (s = 0; s < NUM_SLAVES; s = s + 1) begin : gen_slv
-            assign o_s_bready[s] = r_wr_busy & ~r_m_bvalid & (r_wr_sel == s[2:0]);
+            assign o_s_bready[s] = r_wr_busy & ~r_m_bvalid & r_wr_oh[s];
             assign o_s_rready[s] = r_rd_busy & ~r_m_rvalid & (r_rd_sel == s[2:0]);
         end
     endgenerate
@@ -218,7 +218,7 @@ module soc_axil_decoder #(
             r_wr_busy   <= 1'b0;
             r_wr_sel    <= SLV_DEFAULT;
             r_wr_oh     <= 8'b1000_0000;
-            r_s_awaddr  <= 32'd0;
+            r_s_awaddr  <= 16'd0;
             r_s_wdata   <= 32'd0;
             r_s_wstrb   <= 4'd0;
             r_s_awvalid <= {NUM_SLAVES{1'b0}};
@@ -228,7 +228,7 @@ module soc_axil_decoder #(
 
             r_rd_busy   <= 1'b0;
             r_rd_sel    <= SLV_DEFAULT;
-            r_s_araddr  <= 32'd0;
+            r_s_araddr  <= 16'd0;
             r_s_arvalid <= {NUM_SLAVES{1'b0}};
             r_m_rvalid  <= 1'b0;
             r_m_rdata   <= 32'd0;
@@ -236,7 +236,7 @@ module soc_axil_decoder #(
         end else begin
             // Write forward capture & launch
             if (w_aw_hs) begin
-                r_s_awaddr <= i_m_awaddr;
+                r_s_awaddr <= i_m_awaddr[15:0];
                 r_wr_sel   <= w_aw_sel_comb;
                 r_wr_oh    <= w_aw_oh_comb;
             end
@@ -277,7 +277,7 @@ module soc_axil_decoder #(
             if (w_ar_hs) begin
                 r_rd_busy   <= 1'b1;
                 r_rd_sel    <= w_ar_sel_comb;
-                r_s_araddr  <= i_m_araddr;
+                r_s_araddr  <= i_m_araddr[15:0];
                 r_s_arvalid <= w_ar_oh_comb;
             end else begin
                 for (idx = 0; idx < NUM_SLAVES; idx = idx + 1) begin

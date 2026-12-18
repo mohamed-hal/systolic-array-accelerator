@@ -78,8 +78,7 @@ reg  [(AXIL_DW/8)-1:0] r_wstrb;
 (* syn_maxfan = 16 *) reg r_aw_captured;
 (* syn_maxfan = 16 *) reg r_w_captured;
 
-// Read Address Capture Registers
-reg  [AXIL_AW-1:0]     r_araddr;
+// Read Address Capture State (reuses o_reg_rd_addr -> cuts duplicate r_araddr FFs)
 reg                    r_rd_pending;
 
 // Handshake and Commit Wires
@@ -155,14 +154,12 @@ end
 // Read address capture and 1-cycle aligned register-file read strobe
 always @(posedge i_clk) begin
     if (!i_rst_n) begin
-        r_araddr      <= {AXIL_AW{1'b0}};
         o_reg_rd_addr <= {AXIL_AW{1'b0}};
         o_reg_rd_en   <= 1'b0;
         r_rd_pending  <= 1'b0;
     end else begin
         o_reg_rd_en <= 1'b0;
         if (w_ar_handshake) begin
-            r_araddr      <= i_s_axil_araddr;
             o_reg_rd_addr <= i_s_axil_araddr;
             o_reg_rd_en   <= (i_s_axil_araddr[1:0] == 2'b00);
             r_rd_pending  <= 1'b1;
@@ -179,7 +176,7 @@ always @(posedge i_clk) begin
         o_s_axil_rresp  <= RESP_OKAY;
         o_s_axil_rvalid <= 1'b0;
     end else if (r_rd_pending && !o_s_axil_rvalid) begin
-        if ((r_araddr[1:0] != 2'b00) || i_reg_rd_err) begin
+        if ((o_reg_rd_addr[1:0] != 2'b00) || i_reg_rd_err) begin
             o_s_axil_rdata <= {AXIL_DW{1'b0}};
             o_s_axil_rresp <= RESP_SLVERR;
         end else begin

@@ -88,7 +88,7 @@ module systolic_accelerator_top #(
     localparam integer             ACT_LANE_W      = DATA_W + 2;
     localparam integer             PIPE_DEEP       = 1;
     localparam integer             USE_GW5A_DSP    = ((N == 4) && (DATA_W == 8)) ? 1 : 0;
-    localparam integer             PPU_EXTRA_PIPE  = (PIPE_DEEP != 0) ? 6 : 0;
+    localparam integer             PPU_EXTRA_PIPE  = (PIPE_DEEP != 0) ? 5 : 0;
     localparam integer             EFF_EGRESS_D    = (PIPE_DEEP != 0) ? 4 : EGRESS_FIFO_D;
     // Exact lossless internal systolic partial-sum width for N rows of signed
     // DATA_W x DATA_W products starting from 0: max = N * 2^(2*DATA_W - 2),

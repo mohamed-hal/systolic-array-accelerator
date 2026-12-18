@@ -164,7 +164,6 @@ module soc_stream_dma #(
     // Pre-registered non-zero flags (1-bit FFs -> 0 LUTs on TREADY & BRAM CEB!)
     reg                r_w_rem_nz;
     reg                r_a_rem_nz;
-    reg                r_o_rem_nz;
     reg                r_o_tready;
 
     // Output drain runtime: 1-beat local capture FF isolates u_accel r_tvalid
@@ -216,7 +215,7 @@ module soc_stream_dma #(
     assign w_a_hs_axis = r_a_buf_valid & i_m_axis_act_tready;
     assign w_w_rem_nz  = r_w_rem_nz;
     assign w_a_rem_nz  = r_a_rem_nz;
-    assign w_o_rem_nz  = r_o_rem_nz;
+    assign w_o_rem_nz  = r_o_tready;
     assign w_w_done    = ~w_w_rem_nz & ~r_w_rd_p1 & ~r_w_rd_p2 & ~r_w_rd_p3 & ~r_w_buf_valid;
     assign w_a_done    = ~w_a_rem_nz & ~r_a_rd_p1 & ~r_a_rd_p2 & ~r_a_rd_p3 & ~r_a_buf_valid & ~r_a_skid_valid;
     assign w_o_done    = ~w_o_rem_nz & ~r_o_cap_valid & ~r_mem_we;
@@ -258,7 +257,7 @@ module soc_stream_dma #(
     assign o_m_axis_act_tvalid = r_a_buf_valid;
     assign o_m_axis_act_tlast  = r_a_buf_tlast;
 
-    assign o_dma_active        = r_busy | r_start_pulse;
+    assign o_dma_active        = r_busy;
     assign o_dma_done          = r_done;
 
     // Control Pulses (pre-decoded & registered -> cuts r_bvalid -> 100+ DMA CEs!)
@@ -271,8 +270,27 @@ module soc_stream_dma #(
     assign w_soft_rst    = w_cmd_ctrl & w_wr_data_eff[1];
     assign w_done_clear  = w_cmd_ctrl & w_wr_data_eff[2];
 
-    // Non-reset datapath buffer registers (guarded by valid flags -> saves reset LUTs)
+    // Non-reset datapath, pointer & payload registers (100% loaded before use -> cuts ~140 reset LUTs!)
     always @(posedge i_clk) begin
+        // AXI4-Lite write/read payload latches
+        if (!w_wr_commit) begin
+            if (w_aw_hs) begin
+                r_awidx      <= i_s_axil_awaddr[5:2];
+                r_aw_is_ctrl <= (i_s_axil_awaddr[5:2] == REG_CTRL);
+            end
+            if (w_w_hs) begin
+                r_wdata <= i_s_axil_wdata;
+            end
+        end
+        if (!(r_rvalid && i_s_axil_rready) && w_ar_hs) begin
+            case (i_s_axil_araddr[5:2])
+                REG_STATUS: r_rdata <= {27'd0, w_o_done, w_a_done, w_w_done, r_done, (r_busy | r_start_pulse)};
+                REG_CYCLES: r_rdata <= r_cycles;
+                default:    r_rdata <= 32'd0;
+            endcase
+        end
+
+        // Stream datapath buffers & Port B payload
         if (w_o_hs_axis) begin
             r_o_cap_data <= i_s_axis_out_tdata;
         end
@@ -319,19 +337,60 @@ module soc_stream_dma #(
                 default: ;
             endcase
         end
+
+        // Pointers, tile counters & tag pipelines (explicitly initialized on r_start_pulse)
+        if (r_start_pulse) begin
+            r_w_ptr      <= r_cfg_w_base;
+            r_w_bias_rem <= r_cfg_w_bias_pt;
+            r_w_wt_rem   <= r_cfg_w_wt_pt;
+            r_a_ptr      <= r_cfg_a_base;
+            r_a_tile_rem <= r_cfg_a_pt;
+            r_o_ptr      <= r_cfg_o_base;
+        end else if (r_busy) begin
+            if (w_do_o_wr) begin
+                r_o_ptr <= r_o_ptr + CNT_ONE;
+            end
+            r_w_rd_tuser_p2 <= r_w_rd_tuser_p1;
+            r_w_rd_tuser_p3 <= r_w_rd_tuser_p2;
+            if (w_do_w_rd) begin
+                r_w_ptr <= r_w_ptr + CNT_ONE;
+                if (|r_w_bias_rem) begin
+                    r_w_rd_tuser_p1 <= 1'b1;
+                    r_w_bias_rem    <= r_w_bias_rem - 8'd1;
+                end else begin
+                    r_w_rd_tuser_p1 <= 1'b0;
+                    if (r_w_wt_rem <= 8'd1) begin
+                        r_w_bias_rem <= r_cfg_w_bias_pt;
+                        r_w_wt_rem   <= r_cfg_w_wt_pt;
+                    end else begin
+                        r_w_wt_rem <= r_w_wt_rem - 8'd1;
+                    end
+                end
+            end
+            r_a_rd_tlast_p2 <= r_a_rd_tlast_p1;
+            r_a_rd_tlast_p3 <= r_a_rd_tlast_p2;
+            if (w_do_a_rd) begin
+                r_a_ptr <= r_a_ptr + CNT_ONE;
+                if (r_a_tile_rem == CNT_ONE) begin
+                    r_a_rd_tlast_p1 <= 1'b1;
+                    r_a_tile_rem    <= r_cfg_a_pt;
+                end else begin
+                    r_a_rd_tlast_p1 <= 1'b0;
+                    if (|r_a_tile_rem) begin
+                        r_a_tile_rem <= r_a_tile_rem - CNT_ONE;
+                    end
+                end
+            end
+        end
     end
 
     // Sequential Control & Counter Logic
     always @(posedge i_clk) begin
         if (!i_rst_n) begin
             r_aw_seen       <= 1'b0;
-            r_awidx         <= 4'd0;
-            r_aw_is_ctrl    <= 1'b0;
             r_w_seen        <= 1'b0;
-            r_wdata         <= {AXIL_DW{1'b0}};
             r_bvalid        <= 1'b0;
             r_rvalid        <= 1'b0;
-            r_rdata         <= {AXIL_DW{1'b0}};
             r_start_pulse   <= 1'b0;
             r_soft_rst_p    <= 1'b0;
             r_done_clear_p  <= 1'b0;
@@ -347,36 +406,23 @@ module soc_stream_dma #(
             r_busy          <= 1'b0;
             r_done          <= 1'b0;
             r_cycles        <= 32'd0;
-            r_w_ptr         <= CNT_ZERO;
             r_w_rem         <= CNT_ZERO;
-            r_w_bias_rem    <= 8'd0;
-            r_w_wt_rem      <= 8'd0;
             r_w_rd_p1       <= 1'b0;
             r_w_rd_p2       <= 1'b0;
             r_w_rd_p3       <= 1'b0;
-            r_w_rd_tuser_p1 <= 1'b0;
-            r_w_rd_tuser_p2 <= 1'b0;
-            r_w_rd_tuser_p3 <= 1'b0;
             r_w_buf_valid   <= 1'b0;
-            r_a_ptr         <= CNT_ZERO;
             r_a_rem         <= CNT_ZERO;
-            r_a_tile_rem    <= CNT_ZERO;
             r_a_rd_p1       <= 1'b0;
             r_a_rd_p2       <= 1'b0;
             r_a_rd_p3       <= 1'b0;
-            r_a_rd_tlast_p1 <= 1'b0;
-            r_a_rd_tlast_p2 <= 1'b0;
-            r_a_rd_tlast_p3 <= 1'b0;
             r_a_buf_valid   <= 1'b0;
             r_a_skid_valid  <= 1'b0;
-            r_o_ptr         <= CNT_ZERO;
             r_o_rem         <= CNT_ZERO;
             r_o_cap_valid   <= 1'b0;
             r_mem_en        <= 1'b0;
             r_mem_we        <= 1'b0;
             r_w_rem_nz      <= 1'b0;
             r_a_rem_nz      <= 1'b0;
-            r_o_rem_nz      <= 1'b0;
             r_o_tready      <= 1'b0;
         end else begin
             // AXI4-Lite Write Channel
@@ -407,13 +453,10 @@ module soc_stream_dma #(
                 end
             end else begin
                 if (w_aw_hs) begin
-                    r_aw_seen    <= 1'b1;
-                    r_awidx      <= i_s_axil_awaddr[5:2];
-                    r_aw_is_ctrl <= (i_s_axil_awaddr[5:2] == REG_CTRL);
+                    r_aw_seen <= 1'b1;
                 end
                 if (w_w_hs) begin
                     r_w_seen <= 1'b1;
-                    r_wdata  <= i_s_axil_wdata;
                 end
             end
 
@@ -422,16 +465,11 @@ module soc_stream_dma #(
             r_soft_rst_p   <= w_soft_rst;
             r_done_clear_p <= w_done_clear;
 
-            // AXI4-Lite Read Channel (Compact status + cycles readback)
+            // AXI4-Lite Read Channel valid handshake
             if (r_rvalid && i_s_axil_rready) begin
                 r_rvalid <= 1'b0;
             end else if (w_ar_hs) begin
                 r_rvalid <= 1'b1;
-                case (i_s_axil_araddr[5:2])
-                    REG_STATUS: r_rdata <= {27'd0, w_o_done, w_a_done, w_w_done, r_done, (r_busy | r_start_pulse)};
-                    REG_CYCLES: r_rdata <= r_cycles;
-                    default:    r_rdata <= 32'd0;
-                endcase
             end
 
             // DMA Runtime Datapath Control
@@ -452,7 +490,6 @@ module soc_stream_dma #(
                 r_a_buf_valid  <= 1'b0;
                 r_a_skid_valid <= 1'b0;
                 r_o_rem        <= CNT_ZERO;
-                r_o_rem_nz     <= 1'b0;
                 r_o_tready     <= 1'b0;
                 r_o_cap_valid  <= 1'b0;
                 r_mem_en       <= 1'b0;
@@ -466,27 +503,20 @@ module soc_stream_dma #(
                     r_busy         <= 1'b1;
                     r_done         <= 1'b0;
                     r_cycles       <= 32'd0;
-                    r_w_ptr        <= r_cfg_w_base;
                     r_w_rem        <= r_cfg_w_total;
                     r_w_rem_nz     <= |r_cfg_w_total;
-                    r_w_bias_rem   <= r_cfg_w_bias_pt;
-                    r_w_wt_rem     <= r_cfg_w_wt_pt;
                     r_w_rd_p1      <= 1'b0;
                     r_w_rd_p2      <= 1'b0;
                     r_w_rd_p3      <= 1'b0;
                     r_w_buf_valid  <= 1'b0;
-                    r_a_ptr        <= r_cfg_a_base;
                     r_a_rem        <= r_cfg_a_total;
                     r_a_rem_nz     <= |r_cfg_a_total;
-                    r_a_tile_rem   <= r_cfg_a_pt;
                     r_a_rd_p1      <= 1'b0;
                     r_a_rd_p2      <= 1'b0;
                     r_a_rd_p3      <= 1'b0;
                     r_a_buf_valid  <= 1'b0;
                     r_a_skid_valid <= 1'b0;
-                    r_o_ptr        <= r_cfg_o_base;
                     r_o_rem        <= r_cfg_o_total;
-                    r_o_rem_nz     <= |r_cfg_o_total;
                     r_o_tready     <= |r_cfg_o_total;
                     r_o_cap_valid  <= 1'b0;
                     r_mem_en       <= 1'b0;
@@ -500,44 +530,25 @@ module soc_stream_dma #(
                     r_o_cap_valid <= w_o_hs_axis;
                     if (w_o_hs_axis) begin
                         r_o_rem    <= r_o_rem - CNT_ONE;
-                        r_o_rem_nz <= (r_o_rem != CNT_ONE);
                         r_o_tready <= (r_o_rem != CNT_ONE);
                     end
-                    if (w_do_o_wr) begin
-                        r_o_ptr    <= r_o_ptr + CNT_ONE;
-                    end
 
-                    // 2) Weight channel valid tracking & countdown bias/weight framing
+                    // 2) Weight channel valid tracking
                     if (r_w_rd_p3) begin
                         r_w_buf_valid <= 1'b1;
                     end else if (w_w_hs_axis) begin
                         r_w_buf_valid <= 1'b0;
                     end
 
-                    r_w_rd_p1       <= w_do_w_rd;
-                    r_w_rd_p2       <= r_w_rd_p1;
-                    r_w_rd_p3       <= r_w_rd_p2;
-                    r_w_rd_tuser_p2 <= r_w_rd_tuser_p1;
-                    r_w_rd_tuser_p3 <= r_w_rd_tuser_p2;
+                    r_w_rd_p1 <= w_do_w_rd;
+                    r_w_rd_p2 <= r_w_rd_p1;
+                    r_w_rd_p3 <= r_w_rd_p2;
                     if (w_do_w_rd) begin
-                        r_w_ptr    <= r_w_ptr + CNT_ONE;
                         r_w_rem    <= r_w_rem - CNT_ONE;
                         r_w_rem_nz <= (r_w_rem != CNT_ONE);
-                        if (|r_w_bias_rem) begin
-                            r_w_rd_tuser_p1 <= 1'b1;
-                            r_w_bias_rem    <= r_w_bias_rem - 8'd1;
-                        end else begin
-                            r_w_rd_tuser_p1 <= 1'b0;
-                            if (r_w_wt_rem <= 8'd1) begin
-                                r_w_bias_rem <= r_cfg_w_bias_pt;
-                                r_w_wt_rem   <= r_cfg_w_wt_pt;
-                            end else begin
-                                r_w_wt_rem <= r_w_wt_rem - 8'd1;
-                            end
-                        end
                     end
 
-                    // 3) Activation 2-slot valid tracking & countdown tile tlast
+                    // 3) Activation 2-slot valid tracking
                     case ({w_a_hs_axis, r_a_rd_p3})
                         2'b10: begin
                             if (r_a_skid_valid) begin
@@ -560,24 +571,12 @@ module soc_stream_dma #(
                         default: ;
                     endcase
 
-                    r_a_rd_p1       <= w_do_a_rd;
-                    r_a_rd_p2       <= r_a_rd_p1;
-                    r_a_rd_p3       <= r_a_rd_p2;
-                    r_a_rd_tlast_p2 <= r_a_rd_tlast_p1;
-                    r_a_rd_tlast_p3 <= r_a_rd_tlast_p2;
+                    r_a_rd_p1 <= w_do_a_rd;
+                    r_a_rd_p2 <= r_a_rd_p1;
+                    r_a_rd_p3 <= r_a_rd_p2;
                     if (w_do_a_rd) begin
-                        r_a_ptr    <= r_a_ptr + CNT_ONE;
                         r_a_rem    <= r_a_rem - CNT_ONE;
                         r_a_rem_nz <= (r_a_rem != CNT_ONE);
-                        if (r_a_tile_rem == CNT_ONE) begin
-                            r_a_rd_tlast_p1 <= 1'b1;
-                            r_a_tile_rem    <= r_cfg_a_pt;
-                        end else begin
-                            r_a_rd_tlast_p1 <= 1'b0;
-                            if (|r_a_tile_rem) begin
-                                r_a_tile_rem <= r_a_tile_rem - CNT_ONE;
-                            end
-                        end
                     end
 
                     // Finish when all 3 channels have completely drained
