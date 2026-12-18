@@ -124,20 +124,20 @@ generate
                     r_load_d2 <= 1'b0;
                     r_load_d3 <= 1'b0;
                     r_swap_d1 <= 1'b0;
-                    r_a2_d1   <= 8'd0;
-                    r_a3_d1   <= 8'd0;
-                    r_w_act0  <= 8'd0;
-                    r_w_act1  <= 8'd0;
-                    r_w_act2  <= 8'd0;
-                    r_w_act3  <= 8'd0;
                 end else if (i_datapath_en) begin
                     r_load_d1 <= w_load_col[c];
                     r_load_d2 <= r_load_d1;
                     r_load_d3 <= r_load_d2;
                     r_swap_d1 <= w_swap_col[c];
-                    r_a2_d1   <= w_act_col[c][23:16];
-                    r_a3_d1   <= w_act_col[c][31:24];
+                end
+            end
 
+            // Non-reset active/shadow weight & activation delay registers
+            // (cuts 192 data FFs off r_rst_accel_n LW net & saves reset LUTs!)
+            always @(posedge i_clk) begin
+                if (i_datapath_en) begin
+                    r_a2_d1 <= w_act_col[c][23:16];
+                    r_a3_d1 <= w_act_col[c][31:24];
                     if (w_swap_col[c]) begin
                         r_w_act0 <= r_w_sh0;
                         r_w_act1 <= r_w_sh1;
@@ -146,12 +146,6 @@ generate
                         r_w_act2 <= r_w_sh2;
                         r_w_act3 <= r_w_sh3;
                     end
-                end
-            end
-
-            // Non-reset shadow weight registers (always loaded before swap_w)
-            always @(posedge i_clk) begin
-                if (i_datapath_en) begin
                     if (w_load_col[c]) r_w_sh0 <= w_w_in;
                     if (r_load_d1)     r_w_sh1 <= w_w_in;
                     if (r_load_d2)     r_w_sh2 <= w_w_in;
@@ -163,9 +157,13 @@ generate
             wire [47:0] w_dsp0_dout_unused;
             wire [47:0] w_caso0;
             wire [47:0] w_caso1_unused;
+            (* syn_preserve = 1 *) reg r_dsp_rst;
             wire        w_dsp_rst;
 
-            assign w_dsp_rst = !i_rst_n;
+            always @(posedge i_clk) begin
+                r_dsp_rst <= !i_rst_n;
+            end
+            assign w_dsp_rst = r_dsp_rst;
 
             // DSP0: Rows 0 & 1 (A0*B0 + A1*B1 -> CASO0 with IREG+PREG+OREG)
             MULTADDALU12X12 #(

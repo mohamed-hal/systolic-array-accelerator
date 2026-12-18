@@ -44,4 +44,5 @@ rtl/soc/soc_stream_dma.v
 rtl/soc/soc_gpio_axil.v
 rtl/soc/soc_axil_decoder.v
 rtl/soc/soc_top.v
+fpga/soc_pll_gw5a.v
 fpga/tang_primer_25k_soc_top.v

@@ -109,7 +109,7 @@ void soc_irq_handler(uint32_t irq_mask)
 
 #ifndef SIM_MODE
 /* --------------------------------------------------------------------------
- * Timing Delay Helper (50 MHz SYS_TIMER -> 50,000 cycles = 1 ms)
+ * Timing Delay Helper (216.667 MHz PLLA SYS_TIMER -> 216,667 cycles = 1 ms)
  * -------------------------------------------------------------------------- */
 static void delay_cycles(uint32_t cyc)
 {
@@ -530,21 +530,21 @@ static void lcd_push_rgb565(uint16_t c)
 
 static void lcd_init(void)
 {
-    /* SPI0 @ 12.5 MHz (clk_div = 1 @ 50 MHz), Mode 0 */
-    SPI_CLK_DIV(SPI0_BASE) = 1u;
+    /* SPI0 @ 12.04 MHz (clk_div = 8 @ 216.667 MHz PLLA), Mode 0 */
+    SPI_CLK_DIV(SPI0_BASE) = 8u;
 
     /* Hardware reset pulse */
     SPI_CTRL(SPI0_BASE) = SPI_CTRL_CS_N; /* RST_n=0 */
-    delay_cycles(1000000u);              /* 20 ms */
+    delay_cycles(4333333u);              /* 20 ms @ 216.67 MHz */
     SPI_CTRL(SPI0_BASE) = SPI_CTRL_CS_N | SPI_CTRL_AUX_RST_N;
-    delay_cycles(6000000u);              /* 120 ms */
+    delay_cycles(26000000u);             /* 120 ms @ 216.67 MHz */
 
-    lcd_cmd(0x01u); delay_cycles(6000000u); /* SWRESET */
-    lcd_cmd(0x11u); delay_cycles(6000000u); /* SLPOUT */
-    lcd_cmd(0x21u);                         /* INVON (IPS) */
-    lcd_cmd(0x3Au); lcd_data(0x05u);        /* COLMOD = 16-bit RGB565 */
-    lcd_cmd(0x36u); lcd_data(0x78u);        /* MADCTL = Landscape BGR */
-    lcd_cmd(0x29u); delay_cycles(1000000u); /* DISPON */
+    lcd_cmd(0x01u); delay_cycles(26000000u); /* SWRESET */
+    lcd_cmd(0x11u); delay_cycles(26000000u); /* SLPOUT */
+    lcd_cmd(0x21u);                          /* INVON (IPS) */
+    lcd_cmd(0x3Au); lcd_data(0x05u);         /* COLMOD = 16-bit RGB565 */
+    lcd_cmd(0x36u); lcd_data(0x78u);         /* MADCTL = Landscape BGR */
+    lcd_cmd(0x29u); delay_cycles(4333333u);  /* DISPON */
 }
 
 /* Compact 5x7 Font for Uppercase A-Z, 0-9, and symbols */
@@ -725,8 +725,8 @@ static void lcd_render_page(uint8_t page)
 
     if (page == 0u) {
         lcd_fill_rect(0, 0, 160, 12, all_ok ? C_HDRG : C_RED);
-        lcd_draw_str(2, 2, all_ok ? "PICORV32 SOC PASS P1/4" : "PICORV32 SOC FAIL P1/4", C_WHT, all_ok ? C_HDRG : C_RED);
-        lcd_draw_str(2, 16, "CPU:RV32I OPEN-SRC 50M", C_CYN, C_BG);
+        lcd_draw_str(2, 2, all_ok ? "TURBO RV32I PASS P1/4" : "TURBO RV32I FAIL P1/4", C_WHT, all_ok ? C_HDRG : C_RED);
+        lcd_draw_str(2, 16, "CLK:216.7M PLL 6.9GOPS", C_CYN, C_BG);
 
         lcd_draw_str(2, 27, "PIO CYC:", C_YEL, C_BG);
         fmt_hex(hex8, g_pio_tot_cyc, 4); lcd_draw_str(52, 27, hex8, C_WHT, C_BG);
@@ -842,7 +842,7 @@ int main(void)
             lcd_render_page(cur_page);
         }
 
-        if ((uint32_t)(SYS_TIMER - last_hb) >= 16666667u) {
+        if ((uint32_t)(SYS_TIMER - last_hb) >= 72222222u) {
             last_hb = SYS_TIMER;
             hb_bit ^= 1u;
         }

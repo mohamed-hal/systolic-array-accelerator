@@ -75,8 +75,8 @@ localparam [1:0] RESP_SLVERR = 2'b10;
 reg  [AXIL_AW-1:0]     r_awaddr;
 reg  [AXIL_DW-1:0]     r_wdata;
 reg  [(AXIL_DW/8)-1:0] r_wstrb;
-reg                    r_aw_captured;
-reg                    r_w_captured;
+(* syn_maxfan = 16 *) reg r_aw_captured;
+(* syn_maxfan = 16 *) reg r_w_captured;
 
 // Read Address Capture Registers
 reg  [AXIL_AW-1:0]     r_araddr;
@@ -97,8 +97,8 @@ assign o_s_axil_wready  = !r_w_captured  && !o_s_axil_bvalid;
 assign w_aw_handshake   = i_s_axil_awvalid && o_s_axil_awready;
 assign w_w_handshake    = i_s_axil_wvalid  && o_s_axil_wready;
 
-// Commit write once both AW and W have arrived and B channel is idle
-assign w_write_commit = r_aw_captured && r_w_captured && !o_s_axil_bvalid;
+// Invariant: r_aw_captured && r_w_captured can only both be 1 when !o_s_axil_bvalid
+assign w_write_commit = r_aw_captured && r_w_captured;
 
 // Register file write bus (suppresses o_reg_wr_en on unaligned address)
 assign o_reg_wr_addr = r_awaddr;

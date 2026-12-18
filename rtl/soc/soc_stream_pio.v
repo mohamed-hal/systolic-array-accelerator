@@ -87,13 +87,17 @@ module soc_stream_pio #(
     // Rule R13: Decoupled AW/W Write Collector
     // ------------------------------------------------------------------------
     reg                r_aw_seen;
-    reg  [AXIL_AW-1:0] r_awaddr;
+    reg                r_sel_wdata;
+    reg                r_sel_wdata_bias;
+    reg                r_sel_adata;
+    reg                r_sel_adata_last;
     reg                r_w_seen;
     reg  [AXIL_DW-1:0] r_wdata;
     reg                r_bvalid;
     reg  [1:0]         r_bresp;
 
     reg                r_rvalid;
+    reg                r_rdata_req;
     reg  [AXIL_DW-1:0] r_rdata;
     reg  [1:0]         r_rresp;
     reg  [31:0]        r_beats_cnt;
@@ -101,7 +105,6 @@ module soc_stream_pio #(
     wire               w_aw_hs;
     wire               w_w_hs;
     wire               w_wr_commit;
-    wire [AXIL_AW-1:0] w_wr_addr_eff;
     wire [AXIL_DW-1:0] w_wr_data_eff;
     wire               w_sel_wdata;
     wire               w_sel_wdata_bias;
@@ -115,23 +118,24 @@ module soc_stream_pio #(
 
     // Sink unused inputs cleanly for zero lint warnings
     wire               w_unused_sink;
-    assign w_unused_sink = (&i_s_axil_wstrb) ^ i_s_axis_out_tlast;
+    assign w_unused_sink = (&i_s_axil_wstrb) ^ i_s_axis_out_tlast
+                         ^ (^i_s_axil_awaddr[1:0]) ^ (^i_s_axil_araddr[1:0]);
 
     assign o_s_axil_awready = ~r_aw_seen & ~r_bvalid;
     assign o_s_axil_wready  = ~r_w_seen  & ~r_bvalid;
     assign w_aw_hs          = i_s_axil_awvalid & o_s_axil_awready;
     assign w_w_hs           = i_s_axil_wvalid  & o_s_axil_wready;
-    // Commit strictly from local registered r_awaddr/r_wdata (cuts decoder -> accel FIFO!)
-    assign w_wr_commit      = r_aw_seen & r_w_seen & ~r_bvalid;
+    // Invariant: r_aw_seen & r_w_seen can only both be 1 when r_bvalid == 0,
+    // so removing & ~r_bvalid cuts r_bvalid completely off u_accel FIFO CE!
+    assign w_wr_commit      = r_aw_seen & r_w_seen;
 
-    assign w_wr_addr_eff    = r_awaddr;
     assign w_wr_data_eff    = r_wdata;
 
-    // Errata E3 explicit write decode
-    assign w_sel_wdata      = w_wr_commit & (w_wr_addr_eff[5:2] == ADDR_WDATA[5:2]);
-    assign w_sel_wdata_bias = w_wr_commit & (w_wr_addr_eff[5:2] == ADDR_WDATA_BIAS[5:2]);
-    assign w_sel_adata      = w_wr_commit & (w_wr_addr_eff[5:2] == ADDR_ADATA[5:2]);
-    assign w_sel_adata_last = w_wr_commit & (w_wr_addr_eff[5:2] == ADDR_ADATA_LAST[5:2]);
+    // Errata E3 explicit write decode (pre-decoded on w_aw_hs -> 1 LUT to FIFO!)
+    assign w_sel_wdata      = w_wr_commit & r_sel_wdata;
+    assign w_sel_wdata_bias = w_wr_commit & r_sel_wdata_bias;
+    assign w_sel_adata      = w_wr_commit & r_sel_adata;
+    assign w_sel_adata_last = w_wr_commit & r_sel_adata_last;
 
     // Rule R14: ARM IHI0051 valid qualification (valid only if target tready==1)
     assign o_m_axis_w_tdata    = w_wr_data_eff;
@@ -147,29 +151,38 @@ module soc_stream_pio #(
     assign w_wr_slverr = ((w_sel_wdata | w_sel_wdata_bias) & ~i_m_axis_w_tready)
                        | ((w_sel_adata | w_sel_adata_last) & ~i_m_axis_act_tready);
 
-    // Read path: 1-cycle RDATA pop from m_axis_out
-    assign o_s_axil_arready    = ~r_rvalid;
+    // Read path: 1-cycle registered RDATA pop cuts decoder -> u_axis_master!
+    assign o_s_axil_arready    = ~r_rvalid & ~r_rdata_req;
     assign w_ar_hs             = i_s_axil_arvalid & o_s_axil_arready;
     assign w_sel_rdata_rd      = w_ar_hs & (i_s_axil_araddr[5:2] == ADDR_RDATA[5:2]);
-    assign o_s_axis_out_tready = w_sel_rdata_rd & i_s_axis_out_tvalid;
-    assign w_out_pop           = o_s_axis_out_tready & i_s_axis_out_tvalid;
+    assign o_s_axis_out_tready = r_rdata_req & i_s_axis_out_tvalid;
+    assign w_out_pop           = o_s_axis_out_tready;
 
     always @(posedge i_clk) begin
         if (!i_rst_n) begin
-            r_aw_seen   <= 1'b0;
-            r_awaddr    <= {AXIL_AW{1'b0}};
-            r_w_seen    <= 1'b0;
-            r_wdata     <= {AXIL_DW{1'b0}};
-            r_bvalid    <= 1'b0;
-            r_bresp     <= RESP_OKAY;
-            r_rvalid    <= 1'b0;
-            r_rdata     <= {AXIL_DW{1'b0}};
-            r_rresp     <= RESP_OKAY;
-            r_beats_cnt <= 32'd0;
+            r_aw_seen        <= 1'b0;
+            r_sel_wdata      <= 1'b0;
+            r_sel_wdata_bias <= 1'b0;
+            r_sel_adata      <= 1'b0;
+            r_sel_adata_last <= 1'b0;
+            r_w_seen         <= 1'b0;
+            r_wdata          <= {AXIL_DW{1'b0}};
+            r_bvalid         <= 1'b0;
+            r_bresp          <= RESP_OKAY;
+            r_rvalid         <= 1'b0;
+            r_rdata_req      <= 1'b0;
+            r_rdata          <= {AXIL_DW{1'b0}};
+            r_rresp          <= RESP_OKAY;
+            r_beats_cnt      <= 32'd0;
         end else begin
             // Write response handshake
             if (r_bvalid && i_s_axil_bready) begin
                 r_bvalid <= 1'b0;
+            end
+
+            // Capture W payload directly on w_w_hs (mutually exclusive with w_wr_commit)
+            if (w_w_hs) begin
+                r_wdata <= i_s_axil_wdata;
             end
 
             // Rule R13: commit write when both AW and W have arrived
@@ -180,12 +193,14 @@ module soc_stream_pio #(
                 r_bresp   <= w_wr_slverr ? RESP_SLVERR : RESP_OKAY;
             end else begin
                 if (w_aw_hs) begin
-                    r_aw_seen <= 1'b1;
-                    r_awaddr  <= i_s_axil_awaddr;
+                    r_aw_seen        <= 1'b1;
+                    r_sel_wdata      <= (i_s_axil_awaddr[5:2] == ADDR_WDATA[5:2]);
+                    r_sel_wdata_bias <= (i_s_axil_awaddr[5:2] == ADDR_WDATA_BIAS[5:2]);
+                    r_sel_adata      <= (i_s_axil_awaddr[5:2] == ADDR_ADATA[5:2]);
+                    r_sel_adata_last <= (i_s_axil_awaddr[5:2] == ADDR_ADATA_LAST[5:2]);
                 end
                 if (w_w_hs) begin
                     r_w_seen <= 1'b1;
-                    r_wdata  <= i_s_axil_wdata;
                 end
             end
 
@@ -194,34 +209,39 @@ module soc_stream_pio #(
                 r_beats_cnt <= r_beats_cnt + 32'd1;
             end
 
-            // Read channel (every AR handshake produces a response; never hangs)
-            if (r_rvalid && i_s_axil_rready) begin
+            // Read channel (registered 1-cycle RDATA pop cuts decoder -> accel path!)
+            if (r_rdata_req) begin
+                r_rdata_req <= 1'b0;
+                r_rvalid    <= 1'b1;
+                if (i_s_axis_out_tvalid) begin
+                    r_rdata <= i_s_axis_out_tdata;
+                    r_rresp <= RESP_OKAY;
+                end else begin
+                    r_rdata <= TRAP_RDATA;
+                    r_rresp <= RESP_SLVERR;
+                end
+            end else if (r_rvalid && i_s_axil_rready) begin
                 r_rvalid <= 1'b0;
             end else if (w_ar_hs) begin
-                r_rvalid <= 1'b1;
-                case (i_s_axil_araddr[5:2])
-                    ADDR_RDATA[5:2]: begin
-                        if (i_s_axis_out_tvalid) begin
-                            r_rdata <= i_s_axis_out_tdata;
+                if (w_sel_rdata_rd) begin
+                    r_rdata_req <= 1'b1;
+                end else begin
+                    r_rvalid <= 1'b1;
+                    case (i_s_axil_araddr[5:2])
+                        ADDR_PIO_STATUS[5:2]: begin
+                            r_rdata <= {29'd0, i_s_axis_out_tvalid, i_m_axis_act_tready, i_m_axis_w_tready};
                             r_rresp <= RESP_OKAY;
-                        end else begin
-                            r_rdata <= TRAP_RDATA;
-                            r_rresp <= RESP_SLVERR;
                         end
-                    end
-                    ADDR_PIO_STATUS[5:2]: begin
-                        r_rdata <= {29'd0, i_s_axis_out_tvalid, i_m_axis_act_tready, i_m_axis_w_tready};
-                        r_rresp <= RESP_OKAY;
-                    end
-                    ADDR_BEATS[5:2]: begin
-                        r_rdata <= r_beats_cnt;
-                        r_rresp <= RESP_OKAY;
-                    end
-                    default: begin
-                        r_rdata <= 32'd0;
-                        r_rresp <= RESP_OKAY;
-                    end
-                endcase
+                        ADDR_BEATS[5:2]: begin
+                            r_rdata <= r_beats_cnt;
+                            r_rresp <= RESP_OKAY;
+                        end
+                        default: begin
+                            r_rdata <= 32'd0;
+                            r_rresp <= RESP_OKAY;
+                        end
+                    endcase
+                end
             end
         end
     end

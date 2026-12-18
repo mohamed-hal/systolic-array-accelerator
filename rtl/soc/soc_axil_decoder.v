@@ -132,7 +132,7 @@ module soc_axil_decoder #(
     // ------------------------------------------------------------------------
     reg                  r_aw_cap;
     reg                  r_w_cap;
-    reg                  r_wr_busy;
+    (* syn_maxfan = 16 *) reg                  r_wr_busy;
     reg  [2:0]           r_wr_sel;
     reg  [NUM_SLAVES-1:0] r_wr_oh;
     reg  [31:0]          r_s_awaddr;
@@ -172,8 +172,8 @@ module soc_axil_decoder #(
     // ------------------------------------------------------------------------
     // Read Channel: Full Forward Register Slice + Registered R Response Slice
     // ------------------------------------------------------------------------
-    reg                  r_rd_busy;
-    reg  [2:0]           r_rd_sel;
+    (* syn_maxfan = 16 *) reg                  r_rd_busy;
+    (* syn_maxfan = 16 *) reg  [2:0]           r_rd_sel;
     reg  [31:0]          r_s_araddr;
     reg  [NUM_SLAVES-1:0] r_s_arvalid;
     reg                  r_m_rvalid;

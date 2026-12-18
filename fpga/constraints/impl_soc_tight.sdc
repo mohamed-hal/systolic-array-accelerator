@@ -2,9 +2,9 @@
 # Project : 2D Systolic Array AI Accelerator & RISC-V SoC (IEEE CASS Track 8)
 # File    : fpga/constraints/impl_soc_tight.sdc
 # Purpose : Split-Constraint Implementation (PnR) SDC:
-#             1) Tight 200 MHz PnR clock (5.000 ns) so Gowin Place & Route
-#                aggressively optimizes real datapath timing while preserving
-#                the compact relaxed-synthesis (25.0 ns) netlist!
+#             1) Real Tang Primer 25K 50.000 MHz crystal (20.000 ns) feeding
+#                on-chip GW5A PLLA (u_pll/u_plla), which automatically derives
+#                the exact 50%-duty high-speed internal SoC clock!
 #             2) Verified Quasi-Static Config Multicycle Relaxation:
 #                Per Spec §2.4, QUANT_CFG (o_quant_shift, o_quant_m0) and
 #                PPU_CFG (o_act_mode, o_bias_en, o_out_zp) are HARDWARE-LOCKED
@@ -13,7 +13,7 @@
 #                hold frees PnR to optimize true single-cycle datapaths.
 # ============================================================================
 
-create_clock -name i_clk -period 5.000 -waveform {0 2.500} [get_ports {i_clk}]
+create_clock -name i_clk -period 20.000 -waveform {0 10.000} [get_ports {i_clk}]
 
 # Asynchronous Board I/O False Paths
 set_false_path -from [get_ports {i_btn_rst i_btn_rerun i_pmod_btn_n[*] i_pmod_alt_n[*]}]

@@ -148,13 +148,22 @@ generate
     end
 endgenerate
 
-// Non-reset PPU output data register (per-lane CE fanout = 32 instead of 128!)
+// Non-reset PPU output data register:
+//   - PIPE_DEEP=0: legacy gated capture (i_datapath_en && i_valid_in && i_is_last_k)
+//   - PIPE_DEEP=1: captures directly on pure registered i_pipe_en (0-LUT CE,
+//     eliminating the fanout-130 combinational CE net promoted to PRIMARY!)
+//     Downstream ppu_vector strictly qualifies data with o_ppu_valid_out.
 generate
-    for (k = 0; k < N; k = k + 1) begin : gen_ppu_out_lane
-        (* syn_keep = 1 *) wire w_lane_ppu_ce = i_datapath_en && i_valid_in && i_is_last_k;
+    if (PIPE_DEEP == 0) begin : gen_ppu_out_legacy
         always @(posedge i_clk) begin
-            if (w_lane_ppu_ce) begin
-                o_ppu_data_out[k*ACC_W +: ACC_W] <= w_sum[k*ACC_W +: ACC_W];
+            if (i_datapath_en && i_valid_in && i_is_last_k) begin
+                o_ppu_data_out <= w_sum;
+            end
+        end
+    end else begin : gen_ppu_out_pipe
+        always @(posedge i_clk) begin
+            if (i_pipe_en) begin
+                o_ppu_data_out <= w_sum;
             end
         end
     end

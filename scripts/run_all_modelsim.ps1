@@ -30,7 +30,7 @@ Pop-Location
 
 Write-Host ""
 Write-Host "====================================================================" -ForegroundColor Cyan
-Write-Host "  2) Compiling & Linting All 34 RTL/FPGA/SoC Modules (vlog -lint)" -ForegroundColor Cyan
+Write-Host "  2) Compiling & Linting All 35 RTL/FPGA/SoC Modules (vlog -lint)" -ForegroundColor Cyan
 Write-Host "====================================================================" -ForegroundColor Cyan
 Push-Location $WorkDir
 vlib work | Out-Null
@@ -69,6 +69,7 @@ $RtlFiles = @(
     "rtl/soc/soc_gpio_axil.v",
     "rtl/soc/soc_axil_decoder.v",
     "rtl/soc/soc_top.v",
+    "fpga/soc_pll_gw5a.v",
     "fpga/tang_primer_25k_soc_top.v"
 )
 
@@ -200,5 +201,5 @@ Write-Host ("  [PASS] {0,-26} -> {1}" -f "tb_soc_full (Stage 2+3)", $socPass.Lin
 Pop-Location
 Write-Host ""
 Write-Host "====================================================================" -ForegroundColor Green
-Write-Host "  ALL 15 SIMULATION RUNS & 34 RTL LINT CHECKS PASSED (0 ERRORS)!" -ForegroundColor Green
+Write-Host "  ALL 15 SIMULATION RUNS & 35 RTL LINT CHECKS PASSED (0 ERRORS)!" -ForegroundColor Green
 Write-Host "====================================================================" -ForegroundColor Green

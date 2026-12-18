@@ -174,7 +174,7 @@ module control_fsm #(
                               (w_compute && i_act_valid && (!r_need_w_preload || i_w_valid)) ||
                               w_drain;
     assign o_datapath_en    = !w_reset && i_pipe_en && w_advance;
-    assign o_load_bias_en   = !w_reset && r_st_bias;
+    assign o_load_bias_en   = !i_soft_rst && r_st_bias;
     assign o_fsm_act_pop    = !w_reset && i_pipe_en && w_compute && i_act_valid &&
                               (!w_need_w_preload || i_w_valid);
     assign o_fsm_w_pop      = (!w_reset && r_st_bias && i_w_valid) ||
@@ -194,7 +194,10 @@ module control_fsm #(
     assign o_busy            = r_busy;
     assign o_stall_flag      = !i_pipe_en;
     assign o_tile_done_pulse = !w_reset && w_drain && w_drain_complete && i_egress_pending;
-    assign o_egress_ack      = w_start || o_tile_done_pulse;
+    // Exclude i_rst_n from combinational o_egress_ack (u_axis_master already
+    // resets o_egress_pending with higher priority on !i_rst_n) -> cuts reset LW path!
+    assign o_egress_ack      = !i_soft_rst && ((!r_busy && i_start_pulse) ||
+                                               (w_drain && w_drain_complete && i_egress_pending));
     assign o_done            = o_tile_done_pulse && w_last_i && w_last_j;
 
     // R9-R10. Input TLAST is a framing hint for verification. Counters own output TLAST.

@@ -88,7 +88,7 @@ module systolic_accelerator_top #(
     localparam integer             ACT_LANE_W      = DATA_W + 2;
     localparam integer             PIPE_DEEP       = 1;
     localparam integer             USE_GW5A_DSP    = ((N == 4) && (DATA_W == 8)) ? 1 : 0;
-    localparam integer             PPU_EXTRA_PIPE  = (PIPE_DEEP != 0) ? 5 : 0;
+    localparam integer             PPU_EXTRA_PIPE  = (PIPE_DEEP != 0) ? 6 : 0;
     localparam integer             EFF_EGRESS_D    = (PIPE_DEEP != 0) ? 4 : EGRESS_FIFO_D;
     // Exact lossless internal systolic partial-sum width for N rows of signed
     // DATA_W x DATA_W products starting from 0: max = N * 2^(2*DATA_W - 2),
@@ -150,9 +150,13 @@ module systolic_accelerator_top #(
     wire                       w_egress_ack;
 
     // 1-Cycle Registered Datapath-Enable Pipeline Cut (PIPE_DEEP=1):
-    // Isolates u_w_fifo/o_empty & u_fsm combinational enable completely from
-    // u_w_skew, u_grid (8 DSPs), u_deskew, u_accum, u_ppu (4 DSPs), u_axis_master!
+    // Dedicated preserved per-block enable FFs keep fanout small so Gowin PnR
+    // keeps every CE net in fast local routing (never PRIMARY/LW global nets!).
     wire                       w_core_dp_en;
+    wire                       w_grid_dp_en;
+    wire                       w_dsk_dp_en;
+    wire                       w_acc_dp_en;
+    wire                       w_acc_pipe_en;
     wire                       w_ppu_dp_en;
     wire [N*DATA_W-1:0]        w_core_act_vec;
     wire [N*DATA_W-1:0]        w_core_w_vec;
@@ -212,8 +216,12 @@ module systolic_accelerator_top #(
     // ------------------------------------------------------------------------
     generate
         if (PIPE_DEEP != 0) begin : gen_dp_en_pipe
-            (* syn_maxfan = 48 *) reg                  r_dp_en_d1;
-            (* syn_maxfan = 48 *) reg                  r_pipe_en_d1;
+            (* syn_preserve = 1 *) (* syn_maxfan = 32 *) reg r_dp_en_d1;
+            (* syn_preserve = 1 *) (* syn_maxfan = 32 *) reg r_dp_en_grid_d1;
+            (* syn_preserve = 1 *) (* syn_maxfan = 32 *) reg r_dp_en_dsk_d1;
+            (* syn_preserve = 1 *) (* syn_maxfan = 32 *) reg r_dp_en_acc_d1;
+            (* syn_preserve = 1 *) (* syn_maxfan = 32 *) reg r_pipe_en_acc_d1;
+            (* syn_preserve = 1 *) (* syn_maxfan = 32 *) reg r_pipe_en_d1;
             reg [N*DATA_W-1:0]                         r_act_vec_d1;
             reg [N*DATA_W-1:0]                         r_w_vec_d1;
             reg [N-1:0]                                r_load_w_ctrl_d1;
@@ -228,9 +236,18 @@ module systolic_accelerator_top #(
             reg [ROW_ADDR_W-1:0]                       r_acc_row_idx_d1;
             reg [ROW_ADDR_W-1:0]                       r_acc_row_idx_pre2_d1;
 
+            // w_datapath_en is already gated low by (!i_rst_n || w_soft_rst) in
+            // u_fsm -> direct FF capture removes reset LW muxes off r_dp_en_*_d1!
+            always @(posedge i_clk) begin
+                r_dp_en_d1      <= w_datapath_en;
+                r_dp_en_grid_d1 <= w_datapath_en;
+                r_dp_en_dsk_d1  <= w_datapath_en;
+                r_dp_en_acc_d1  <= w_datapath_en;
+            end
+
             always @(posedge i_clk) begin
                 if (!i_rst_n || w_soft_rst) begin
-                    r_dp_en_d1       <= 1'b0;
+                    r_pipe_en_acc_d1 <= !i_rst_n ? 1'b1 : 1'b0;
                     r_pipe_en_d1     <= !i_rst_n ? 1'b1 : 1'b0;
                     r_load_w_ctrl_d1 <= {N{1'b0}};
                     r_swap_w_ctrl_d1 <= {N{1'b0}};
@@ -238,7 +255,7 @@ module systolic_accelerator_top #(
                     r_swap_w_raw_d1  <= 1'b0;
                     r_acc_valid_d1   <= 1'b0;
                 end else begin
-                    r_dp_en_d1       <= w_datapath_en;
+                    r_pipe_en_acc_d1 <= w_pipe_en;
                     r_pipe_en_d1     <= w_pipe_en;
                     r_load_w_ctrl_d1 <= w_load_w_ctrl;
                     r_swap_w_ctrl_d1 <= w_swap_w_ctrl;
@@ -260,6 +277,10 @@ module systolic_accelerator_top #(
             end
 
             assign w_core_dp_en            = r_dp_en_d1;
+            assign w_grid_dp_en            = r_dp_en_grid_d1;
+            assign w_dsk_dp_en             = r_dp_en_dsk_d1;
+            assign w_acc_dp_en             = r_dp_en_acc_d1;
+            assign w_acc_pipe_en           = r_pipe_en_acc_d1;
             assign w_ppu_dp_en             = r_pipe_en_d1;
             assign w_core_act_vec          = r_act_vec_d1;
             assign w_core_w_vec            = r_w_vec_d1;
@@ -276,6 +297,10 @@ module systolic_accelerator_top #(
             assign w_core_acc_row_idx_pre2 = r_acc_row_idx_pre2_d1;
         end else begin : gen_dp_en_direct
             assign w_core_dp_en            = w_datapath_en;
+            assign w_grid_dp_en            = w_datapath_en;
+            assign w_dsk_dp_en             = w_datapath_en;
+            assign w_acc_dp_en             = w_datapath_en;
+            assign w_acc_pipe_en           = w_datapath_en;
             assign w_ppu_dp_en             = w_datapath_en;
             assign w_core_act_vec          = w_act_vec;
             assign w_core_w_vec            = w_w_vec;
@@ -526,7 +551,7 @@ module systolic_accelerator_top #(
     ) u_grid (
         .i_clk          (i_clk),
         .i_rst_n        (i_rst_n),
-        .i_datapath_en  (w_core_dp_en),
+        .i_datapath_en  (w_grid_dp_en),
         .i_swap_w_vec   (w_grid_swap_w_vec),
         .i_load_w_vec   (w_grid_load_w_vec),
         .i_act_vec      (w_grid_act_vec),
@@ -542,7 +567,7 @@ module systolic_accelerator_top #(
     ) u_deskew (
         .i_clk         (i_clk),
         .i_rst_n       (i_rst_n),
-        .i_datapath_en (w_core_dp_en),
+        .i_datapath_en (w_dsk_dp_en),
         .i_din_vec     (w_grid_psum_bot_vec),
         .o_dout_vec    (w_deskew_out_narrow)
     );
@@ -573,8 +598,8 @@ module systolic_accelerator_top #(
         .i_clk           (i_clk),
         .i_rst_n         (i_rst_n),
         .i_soft_rst      (w_soft_rst),
-        .i_datapath_en   (w_core_dp_en),
-        .i_pipe_en       (w_ppu_dp_en),
+        .i_datapath_en   (w_acc_dp_en),
+        .i_pipe_en       (w_acc_pipe_en),
         .i_valid_in      (w_core_acc_valid),
         .i_tlast_in      (w_core_acc_tlast),
         .i_is_first_k    (w_core_acc_first_k),
