@@ -66,7 +66,6 @@ reg  [BIAS_CNT_W-1:0] r_bias_cnt;
 wire                  w_capture;
 
 // Loop Iterator & Generate Index
-integer               idx;
 genvar                b;
 
 // ------------------------------------------------------------------------
@@ -80,17 +79,21 @@ assign o_bias_done = i_load_bias_en && i_bias_en && i_w_valid && i_w_tuser &&
 // ------------------------------------------------------------------------
 // Combinational & Sequential always Blocks
 // ------------------------------------------------------------------------
-// 4-beat bias bank capture (retained across all TK tiles until next tile/reset)
+// 4-beat bias beat counter (sync reset + soft_rst)
 always @(posedge i_clk) begin
     if (!i_rst_n || i_soft_rst) begin
-        for (idx = 0; idx < BIAS_BEATS; idx = idx + 1) begin
-            r_bias_slots[idx] <= {BEAT_W{1'b0}};
-        end
         r_bias_cnt <= CNT_ZERO;
     end else if (w_capture) begin
+        r_bias_cnt <= (r_bias_cnt == LAST_BIAS_IDX) ? CNT_ZERO :
+                      (r_bias_cnt + CNT_ONE);
+    end
+end
+
+// Non-reset 128-bit bias data storage (safe: all 4 beats are captured before
+// o_bias_done enables accum_bank consumption; removes 128 FFs from reset fanout)
+always @(posedge i_clk) begin
+    if (w_capture) begin
         r_bias_slots[r_bias_cnt] <= i_w_data;
-        r_bias_cnt               <= (r_bias_cnt == LAST_BIAS_IDX) ? CNT_ZERO :
-                                    (r_bias_cnt + CNT_ONE);
     end
 end
 

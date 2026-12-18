@@ -85,8 +85,14 @@ module systolic_accelerator_top #(
     // ------------------------------------------------------------------------
     // Parameters & Localparams
     // ------------------------------------------------------------------------
-    localparam integer           ACT_LANE_W    = DATA_W + 2;
-    localparam [N*ACC_W-1:0]     PSUM_TOP_ZERO = {(N * ACC_W){1'b0}};
+    localparam integer             ACT_LANE_W      = DATA_W + 2;
+    // Exact lossless internal systolic partial-sum width for N rows of signed
+    // DATA_W x DATA_W products starting from 0: max = N * 2^(2*DATA_W - 2),
+    // fitting in (2*DATA_W + $clog2(N)) signed bits (18b for N=4, 19b for N=8).
+    // Cuts 14 adder/FF bits per PE & deskew stage and unlocks GW5A hard DSP MAC.
+    localparam integer             GRID_PSUM_RAW_W = (2 * DATA_W) + ((N > 1) ? $clog2(N) : 1);
+    localparam integer             GRID_PSUM_W     = (GRID_PSUM_RAW_W < ACC_W) ? GRID_PSUM_RAW_W : ACC_W;
+    localparam [N*GRID_PSUM_W-1:0] PSUM_TOP_ZERO   = {(N * GRID_PSUM_W){1'b0}};
 
     // ------------------------------------------------------------------------
     // Internal Signal Declarations
@@ -148,7 +154,8 @@ module systolic_accelerator_top #(
     wire [N-1:0]               w_grid_load_w_vec;
     wire [N-1:0]               w_grid_swap_w_vec;
     wire [N*DATA_W-1:0]        w_grid_w_col_vec;
-    wire [N*ACC_W-1:0]         w_grid_psum_bot_vec;
+    wire [N*GRID_PSUM_W-1:0]   w_grid_psum_bot_vec;
+    wire [N*GRID_PSUM_W-1:0]   w_deskew_out_narrow;
     wire [N*ACC_W-1:0]         w_deskew_out;
 
     // Accumulator, PPU, and Egress Datapath Interconnects (M5, M6, M8, M9)
@@ -387,7 +394,7 @@ module systolic_accelerator_top #(
     systolic_array_grid #(
         .N           (N),
         .DATA_W      (DATA_W),
-        .ACC_W       (ACC_W),
+        .ACC_W       (GRID_PSUM_W),
         .USE_OP_ISOL (USE_OP_ISOL)
     ) u_grid (
         .i_clk          (i_clk),
@@ -404,14 +411,29 @@ module systolic_accelerator_top #(
     // Module 4: Output Deskew Unit (aligns columns in 2*N - 1 active cycles)
     deskew_unit #(
         .N     (N),
-        .ACC_W (ACC_W)
+        .ACC_W (GRID_PSUM_W)
     ) u_deskew (
         .i_clk         (i_clk),
         .i_rst_n       (i_rst_n),
         .i_datapath_en (w_datapath_en),
         .i_din_vec     (w_grid_psum_bot_vec),
-        .o_dout_vec    (w_deskew_out)
+        .o_dout_vec    (w_deskew_out_narrow)
     );
+
+    // Lossless sign-extension from internal GRID_PSUM_W to full ACC_W before u_accum
+    generate
+        for (r = 0; r < N; r = r + 1) begin : gen_deskew_sext
+            if (ACC_W > GRID_PSUM_W) begin : gen_ext
+                assign w_deskew_out[r*ACC_W +: ACC_W] = {
+                    {(ACC_W - GRID_PSUM_W){w_deskew_out_narrow[(r + 1) * GRID_PSUM_W - 1]}},
+                    w_deskew_out_narrow[r*GRID_PSUM_W +: GRID_PSUM_W]
+                };
+            end else begin : gen_direct
+                assign w_deskew_out[r*ACC_W +: ACC_W] =
+                    w_deskew_out_narrow[r*GRID_PSUM_W +: ACC_W];
+            end
+        end
+    endgenerate
 
     // Module 5: K-Tiling Accumulator & Bias Adder
     accum_bank #(

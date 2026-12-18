@@ -61,14 +61,20 @@ module soc_top #(
     localparam integer NUM_SLAVES = 8;
 
     // ------------------------------------------------------------------------
-    // Synchronous Active-Low Reset (2-FF Synchronizer, §6.5)
+    // Synchronous Active-Low Reset (2-FF Sync + 4-Branch Fanout Tree, §6.5)
     // ------------------------------------------------------------------------
-    wire w_rst_n;
+    wire w_rst_cpu_n;
+    wire w_rst_accel_n;
+    wire w_rst_bus_n;
+    wire w_rst_periph_n;
 
     soc_rst_sync u_rst_sync (
-        .i_clk    (i_clk),
-        .i_arst_n (i_arst_n),
-        .o_rst_n  (w_rst_n)
+        .i_clk          (i_clk),
+        .i_arst_n       (i_arst_n),
+        .o_rst_cpu_n    (w_rst_cpu_n),
+        .o_rst_accel_n  (w_rst_accel_n),
+        .o_rst_bus_n    (w_rst_bus_n),
+        .o_rst_periph_n (w_rst_periph_n)
     );
 
     // ------------------------------------------------------------------------
@@ -116,7 +122,7 @@ module soc_top #(
     // Open-Source PicoRV32 RV32I CPU (Locked §6.1 Parameters, 0 DSPs!)
     // ------------------------------------------------------------------------
     picorv32_axi #(
-        .ENABLE_COUNTERS      (1),
+        .ENABLE_COUNTERS      (0),
         .ENABLE_COUNTERS64    (0),
         .ENABLE_REGS_16_31    (1),
         .ENABLE_REGS_DUALPORT (1),
@@ -143,7 +149,7 @@ module soc_top #(
         .STACKADDR            (32'h8000_7FF0)
     ) u_cpu (
         .clk             (i_clk),
-        .resetn          (w_rst_n),
+        .resetn          (w_rst_cpu_n),
         .trap            (o_cpu_trap),
 
         .mem_axi_awvalid (w_cpu_awvalid),
@@ -208,7 +214,7 @@ module soc_top #(
         .NUM_SLAVES (NUM_SLAVES)
     ) u_decoder (
         .i_clk       (i_clk),
-        .i_rst_n     (w_rst_n),
+        .i_rst_n     (w_rst_bus_n),
 
         .i_m_awaddr  (w_cpu_awaddr),
         .i_m_awvalid (w_cpu_awvalid),
@@ -306,7 +312,7 @@ module soc_top #(
         .AXIL_DW       (32)
     ) u_accel (
         .i_clk               (i_clk),
-        .i_rst_n             (w_rst_n),
+        .i_rst_n             (w_rst_accel_n),
         .i_s_axil_awaddr     (w_s_awaddr[5:0]),
         .i_s_axil_awvalid    (w_s_awvalid[0]),
         .o_s_axil_awready    (w_s_awready[0]),
@@ -352,7 +358,7 @@ module soc_top #(
         .SPI_FIFO_D (8)
     ) u_spi0 (
         .i_clk            (i_clk),
-        .i_rst_n          (w_rst_n),
+        .i_rst_n          (w_rst_periph_n),
         .i_s_axil_awaddr  (w_s_awaddr[5:0]),
         .i_s_axil_awvalid (w_s_awvalid[1]),
         .o_s_axil_awready (w_s_awready[1]),
@@ -387,7 +393,7 @@ module soc_top #(
         .AXIL_DW (32)
     ) u_stream_pio (
         .i_clk               (i_clk),
-        .i_rst_n             (w_rst_n),
+        .i_rst_n             (w_rst_bus_n),
         .i_s_axil_awaddr     (w_s_awaddr[5:0]),
         .i_s_axil_awvalid    (w_s_awvalid[2]),
         .o_s_axil_awready    (w_s_awready[2]),
@@ -435,7 +441,7 @@ module soc_top #(
         .ADDR_W  (13)
     ) u_stream_dma (
         .i_clk               (i_clk),
-        .i_rst_n             (w_rst_n),
+        .i_rst_n             (w_rst_bus_n),
         .i_s_axil_awaddr     (w_s_awaddr[5:0]),
         .i_s_axil_awvalid    (w_s_awvalid[3]),
         .o_s_axil_awready    (w_s_awready[3]),
@@ -483,7 +489,7 @@ module soc_top #(
         .AXIL_DW (32)
     ) u_gpio (
         .i_clk            (i_clk),
-        .i_rst_n          (w_rst_n),
+        .i_rst_n          (w_rst_periph_n),
         .i_s_axil_awaddr  (w_s_awaddr[5:0]),
         .i_s_axil_awvalid (w_s_awvalid[4]),
         .o_s_axil_awready (w_s_awready[4]),
@@ -519,7 +525,7 @@ module soc_top #(
         .SPI_FIFO_D (8)
     ) u_spi1 (
         .i_clk            (i_clk),
-        .i_rst_n          (w_rst_n),
+        .i_rst_n          (w_rst_periph_n),
         .i_s_axil_awaddr  (w_s_awaddr[5:0]),
         .i_s_axil_awvalid (w_s_awvalid[5]),
         .o_s_axil_awready (w_s_awready[5]),
@@ -558,7 +564,7 @@ module soc_top #(
         .INIT_FILE_B3 (INIT_FILE_B3)
     ) u_bram (
         .i_clk            (i_clk),
-        .i_rst_n          (w_rst_n),
+        .i_rst_n          (w_rst_bus_n),
         .i_s_axil_awaddr  (w_s_awaddr[15:0]),
         .i_s_axil_awvalid (w_s_awvalid[6]),
         .o_s_axil_awready (w_s_awready[6]),
@@ -590,7 +596,7 @@ module soc_top #(
         .AXIL_DW (32)
     ) u_default_slave (
         .i_clk            (i_clk),
-        .i_rst_n          (w_rst_n),
+        .i_rst_n          (w_rst_bus_n),
         .i_s_axil_awvalid (w_s_awvalid[7]),
         .o_s_axil_awready (w_s_awready[7]),
         .i_s_axil_wvalid  (w_s_wvalid[7]),

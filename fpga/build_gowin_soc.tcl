@@ -46,10 +46,9 @@ add_file ../rtl/soc/soc_gpio_axil.v
 add_file ../rtl/soc/soc_axil_decoder.v
 add_file ../rtl/soc/soc_top.v
 
-# Tang Primer 25K Board Wrapper, Pinout & Gowin PBlock Floorplan
+# Tang Primer 25K Board Wrapper, Pinout + Embedded Gowin PBlock Floorplan
 add_file tang_primer_25k_soc_top.v
 add_file tang_primer_25k_soc.cst
-add_file constraints/pblock_soc.cst
 add_file constraints/syn_soc_relaxed.sdc
 
 # Top Module & Dual-Purpose Pin Enables (E2=CPU/SSPI, E8=READY, D7=DONE)
@@ -72,7 +71,7 @@ set_option -print_all_synthesis_warning 1
 run syn
 
 # ----------------------------------------------------------------------------
-# PHASE 2: Tight Timing-Driven Implementation (10.5 ns / 95.2 MHz + PBlock)
+# PHASE 2: Tight Timing-Driven Implementation (8.75 ns / 114.3 MHz + PBlock)
 #   Swaps to impl_soc_tight.sdc (over-constrained clock + verified quasi-static
 #   multicycle relaxation) and drives timing-clean PnR + Bitstream generation.
 # ----------------------------------------------------------------------------

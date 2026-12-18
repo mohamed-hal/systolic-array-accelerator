@@ -70,9 +70,6 @@ wire              w_push;
 wire              w_pop;
 wire [OCC_W-1:0]  w_occ_next;
 
-// Loop Iterator
-integer           idx;
-
 // ------------------------------------------------------------------------
 // Continuous Assignments
 // ------------------------------------------------------------------------
@@ -81,25 +78,30 @@ assign o_empty    = (r_occ == OCC_ZERO);
 assign o_rd_data  = r_mem[r_rd_ptr];
 assign w_push     = i_wr_en && !o_full;
 assign w_pop      = i_rd_en && !o_empty;
-assign w_occ_next = r_occ + (w_push ? OCC_ONE : OCC_ZERO) - (w_pop ? OCC_ONE : OCC_ZERO);
+assign w_occ_next = (w_push && !w_pop) ? (r_occ + OCC_ONE) :
+                    (!w_push && w_pop) ? (r_occ - OCC_ONE) :
+                                         r_occ;
 
 // ------------------------------------------------------------------------
 // Combinational & Sequential always Blocks
 // ------------------------------------------------------------------------
-// Synchronous circular FIFO storage, pointers, and registered full flag
+// Non-reset FIFO data storage (o_empty prevents reading uninitialized slots)
+always @(posedge i_clk) begin
+    if (i_rst_n && !i_flush && w_push) begin
+        r_mem[r_wr_ptr] <= i_wr_data;
+    end
+end
+
+// Synchronous circular FIFO pointers and registered full flag
 always @(posedge i_clk) begin
     if (!i_rst_n || i_flush) begin
-        for (idx = 0; idx < DEPTH; idx = idx + 1) begin
-            r_mem[idx] <= {DATA_W{1'b0}};
-        end
         r_wr_ptr <= PTR_ZERO;
         r_rd_ptr <= PTR_ZERO;
         r_occ    <= OCC_ZERO;
         o_full   <= 1'b0;
     end else begin
         if (w_push) begin
-            r_mem[r_wr_ptr] <= i_wr_data;
-            r_wr_ptr        <= (r_wr_ptr == PTR_LAST) ? PTR_ZERO : (r_wr_ptr + PTR_ONE);
+            r_wr_ptr <= (r_wr_ptr == PTR_LAST) ? PTR_ZERO : (r_wr_ptr + PTR_ONE);
         end
         if (w_pop) begin
             r_rd_ptr <= (r_rd_ptr == PTR_LAST) ? PTR_ZERO : (r_rd_ptr + PTR_ONE);
