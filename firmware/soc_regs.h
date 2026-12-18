@@ -97,12 +97,22 @@
 #define DMA_STAT_DONE       (1u << 1)
 
 /* --------------------------------------------------------------------------
- * Board GPIO & 50 MHz Cycle Timer (0x4004_0000)
+ * Board GPIO, Cycle Timer & Hardware PMU (DFS + Sparsity Telemetry @ 0x4004_0000)
  * -------------------------------------------------------------------------- */
 #define GPIO_LED           REG32(GPIO_BASE + 0x00u)
 #define GPIO_BTN           REG32(GPIO_BASE + 0x04u)
 #define SYS_TIMER          REG32(GPIO_BASE + 0x08u)
 #define GPIO_SCRATCH       REG32(GPIO_BASE + 0x0Cu)
+#define PMU_CTRL           REG32(GPIO_BASE + 0x10u)
+#define SPARSITY_CNT       REG32(GPIO_BASE + 0x14u)
+#define TURBO_CYC_CNT      REG32(GPIO_BASE + 0x18u)
+
+#define PMU_DFS_AUTO       0x0u
+#define PMU_DFS_TURBO      0x1u
+#define PMU_DFS_ECO        0x2u
+#define PMU_CTRL_CLR_CNT   (1u << 2)
+#define PMU_STAT_TURBO     (1u << 8)
+#define PMU_STAT_BUSY      (1u << 9)
 
 /* PicoRV32 custom IRQ mask helper (implemented in start.S) */
 extern uint32_t picorv32_maskirq(uint32_t new_mask);

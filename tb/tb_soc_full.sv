@@ -33,6 +33,7 @@ module tb_soc_full;
     wire        led_ready, led_done;
     wire        cpu_trap;
     wire [31:0] gpio_scratch;
+    wire        turbo_req;
 
     // 50 MHz system clock (20 ns period)
     initial clk = 1'b0;
@@ -64,7 +65,8 @@ module tb_soc_full;
         .o_led_ready      (led_ready),
         .o_led_done       (led_done),
         .o_cpu_trap       (cpu_trap),
-        .o_gpio_scratch   (gpio_scratch)
+        .o_gpio_scratch   (gpio_scratch),
+        .o_turbo_req      (turbo_req)
     );
 
     integer cyc;
@@ -79,6 +81,7 @@ module tb_soc_full;
     integer c_rf_we, c_rf_ceb, c_rf_oce;
     integer c_acc_we, c_acc_ceb;
     integer c_grid_ce, c_ppu_ce_gated, c_ppu_ce_old;
+    integer c_dce_en, c_dsp_s1_ce, c_dsp_zero_skip;
     integer c_accel_busy;
     // Active Conv2D/DMA burst window counters (while accel busy)
     integer b_bram_cea, b_bram_wrea, b_bram_rda;
@@ -106,6 +109,7 @@ module tb_soc_full;
         c_rf_we = 0; c_rf_ceb = 0; c_rf_oce = 0;
         c_acc_we = 0; c_acc_ceb = 0;
         c_grid_ce = 0; c_ppu_ce_gated = 0; c_ppu_ce_old = 0;
+        c_dce_en = 0; c_dsp_s1_ce = 0; c_dsp_zero_skip = 0;
         c_accel_busy = 0;
         b_bram_cea = 0; b_bram_wrea = 0; b_bram_rda = 0;
         b_bram_ceb = 0; b_bram_wreb = 0; b_bram_rdb = 0;
@@ -146,6 +150,9 @@ module tb_soc_full;
                 if (dut.u_accel.w_grid_dp_en)                 c_grid_ce   = c_grid_ce   + 1;
                 if (dut.u_accel.w_ppu_dp_en)                  c_ppu_ce_gated = c_ppu_ce_gated + 1;
                 if (dut.u_accel.w_pipe_en)                    c_ppu_ce_old   = c_ppu_ce_old   + 1;
+                if (dut.u_accel.w_dp_clk_en)                  c_dce_en       = c_dce_en       + 1;
+                if (dut.u_accel.u_ppu.gen_ppu_channel[0].u_stage1.gen_deep_3cyc.w_dsp_ce)    c_dsp_s1_ce     = c_dsp_s1_ce     + 1;
+                if (dut.u_accel.u_ppu.gen_ppu_channel[0].u_stage1.gen_deep_3cyc.w_zero_skip) c_dsp_zero_skip = c_dsp_zero_skip + 1;
 
                 if (dut.u_accel.o_busy_flag) begin
                     c_accel_busy = c_accel_busy + 1;
@@ -171,7 +178,10 @@ module tb_soc_full;
                      c_bram_cea, c_bram_wrea, c_bram_rda, c_bram_ocea, c_bram_ceb, c_bram_wreb, c_bram_rdb, c_bram_oceb);
             $display("PWR_PROF_RF    we=%0d ceb=%0d oce=%0d", c_rf_we, c_rf_ceb, c_rf_oce);
             $display("PWR_PROF_ACC   we=%0d ceb=%0d", c_acc_we, c_acc_ceb);
-            $display("PWR_PROF_DSP   grid_ce=%0d ppu_ce_gated=%0d ppu_ce_old=%0d", c_grid_ce, c_ppu_ce_gated, c_ppu_ce_old);
+            $display("PWR_PROF_DSP   grid_ce=%0d ppu_ce_gated=%0d ppu_ce_old=%0d dce_en=%0d dsp_s1_ce=%0d dsp_zero_skip=%0d",
+                     c_grid_ce, c_ppu_ce_gated, c_ppu_ce_old, c_dce_en, c_dsp_s1_ce, c_dsp_zero_skip);
+            $display("PWR_PROF_PMU   zero_lanes=%0d tot_lanes=%0d turbo_cyc=%0d",
+                     dut.u_gpio.r_zero_lanes, dut.u_gpio.r_tot_lanes, dut.u_gpio.r_turbo_cyc);
             $display("PWR_PROF_BURST busy=%0d bram_cea=%0d bram_wrea=%0d bram_rda=%0d bram_ceb=%0d bram_wreb=%0d bram_rdb=%0d rf_we=%0d rf_ceb=%0d acc_we=%0d acc_ceb=%0d grid_ce=%0d ppu_ce=%0d",
                      c_accel_busy, b_bram_cea, b_bram_wrea, b_bram_rda, b_bram_ceb, b_bram_wreb, b_bram_rdb,
                      b_rf_we, b_rf_ceb, b_acc_we, b_acc_ceb, b_grid_ce, b_ppu_ce_gated);

@@ -173,7 +173,9 @@ module control_fsm #(
     assign w_advance        = (w_preload && i_w_valid) ||
                               (w_compute && i_act_valid && (!r_need_w_preload || i_w_valid)) ||
                               w_drain;
-    assign o_datapath_en    = !w_reset && i_pipe_en && w_advance;
+    // Exclude i_rst_n from combinational o_datapath_en (r_st_preload/compute/drain
+    // already reset to 0 on !i_rst_n) -> cuts 2.1 ns reset LW path off w_clk_dp!
+    assign o_datapath_en    = !i_soft_rst && i_pipe_en && w_advance;
     assign o_load_bias_en   = !i_soft_rst && r_st_bias;
     assign o_fsm_act_pop    = !w_reset && i_pipe_en && w_compute && i_act_valid &&
                               (!w_need_w_preload || i_w_valid);

@@ -54,9 +54,10 @@ module soc_top #(
     output wire        o_led_ready,
     output wire        o_led_done,
 
-    // Diagnostic / Simulation Observability
+    // Diagnostic / Simulation Observability & Hardware DFS Turbo Request
     output wire        o_cpu_trap,
-    output wire [31:0] o_gpio_scratch
+    output wire [31:0] o_gpio_scratch,
+    output wire        o_turbo_req
 );
 
     localparam integer NUM_SLAVES = 8;
@@ -111,7 +112,7 @@ module soc_top #(
 
     // Interrupt Lines (Rule R16: level-only, irq[0]=done_irq, irq[1]=spi0_irq)
     wire        w_accel_done_irq;
-    wire        w_accel_busy_unused;
+    wire        w_accel_busy;
     wire        w_spi0_irq;
     wire        w_spi1_irq_unused;
     wire        w_dma_done_unused;
@@ -356,7 +357,8 @@ module soc_top #(
         .ACC_W         (32),
         .MAX_TILE_ROWS (16),
         .AXIL_AW       (6),
-        .AXIL_DW       (32)
+        .AXIL_DW       (32),
+        .USE_DCE_CG    (1)
     ) u_accel (
         .i_clk               (i_clk),
         .i_rst_n             (w_rst_accel_n),
@@ -391,7 +393,7 @@ module soc_top #(
         .o_m_axis_out_tlast  (w_acc_out_tlast),
         .i_m_axis_out_tready (w_acc_out_tready),
         .o_done_irq          (w_accel_done_irq),
-        .o_busy_flag         (w_accel_busy_unused)
+        .o_busy_flag         (w_accel_busy)
     );
 
     // ------------------------------------------------------------------------
@@ -555,10 +557,15 @@ module soc_top #(
         .o_s_axil_rvalid  (w_s_rvalid[4]),
         .i_s_axil_rready  (w_s_rready[4]),
         .i_btn_raw        (i_btn_raw),
+        .i_accel_busy     (w_accel_busy),
+        .i_dma_active     (w_dma_active),
+        .i_acc_out_hs     (w_acc_out_tvalid & w_acc_out_tready),
+        .i_acc_out_tdata  (w_acc_out_tdata),
         .o_pmod_led       (o_pmod_led),
         .o_led_ready      (o_led_ready),
         .o_led_done       (o_led_done),
-        .o_scratch        (o_gpio_scratch)
+        .o_scratch        (o_gpio_scratch),
+        .o_turbo_req      (o_turbo_req)
     );
 
     // ------------------------------------------------------------------------
@@ -672,7 +679,6 @@ module soc_top #(
                          ^ (^w_cpu_eoi_unused)
                          ^ w_trace_valid_unused
                          ^ (^w_trace_data_unused)
-                         ^ w_accel_busy_unused
                          ^ w_spi1_irq_unused
                          ^ w_dma_done_unused;
 

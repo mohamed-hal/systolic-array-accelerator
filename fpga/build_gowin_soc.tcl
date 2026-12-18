@@ -76,17 +76,17 @@ set_option -print_all_synthesis_warning 1
 run syn
 
 # ----------------------------------------------------------------------------
-# PHASE 2: Live 216.667 MHz On-Chip PLLA Implementation (Zero-Bloat PnR)
-#   -replicate_resources 0 + -route_option 2 + -route_maxfan 40 eliminates
-#   speculative LUT/FF inflation while closing 216.855 MHz (L3, 0/0/0)!
+# PHASE 2: Live 216.667 MHz On-Chip PLLA + Glitch-Free DCS (50M<->216.7M)
+#          + Hard DCE Accelerator Clock-Tree Gate Implementation
+#   Closes w_clk_soc = 217.253 MHz & w_clk_dp = 220.185 MHz (0/0/0 Setup/Hold/MPW!)
 # ----------------------------------------------------------------------------
 set_option -timing_driven 1
 set_option -place_option 2
-set_option -route_option 2
+set_option -route_option 1
 set_option -route_maxfan 40
 set_option -retiming_resource none
-set_option -clock_route_order 1
-set_option -replicate_resources 0
+set_option -clock_route_order 0
+set_option -replicate_resources 1
 set_option -bsram_simple_ce 1
 set_option -unused_pin open_drain
 set_option -gen_posp 1

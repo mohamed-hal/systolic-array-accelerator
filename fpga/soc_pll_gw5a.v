@@ -27,12 +27,14 @@
 module soc_pll_gw5a #(
     parameter integer IDIV_SEL  = 1,
     parameter integer MDIV_SEL  = 26,
-    parameter integer ODIV0_SEL = 6
+    parameter integer ODIV0_SEL = 6,
+    parameter integer ODIV1_SEL = 26
 ) (
-    // Clocks
+    // Clocks & Hardware DFS Turbo Request (1 = 216.67 MHz Turbo, 0 = 50 MHz Eco)
     input  wire i_clk_50m,
+    input  wire i_turbo_req,
 
-    // Generated Clock & Lock Status
+    // Generated Glitch-Free DFS Clock & Lock Status
     output wire o_clk_soc,
     output wire o_pll_lock
 );
@@ -43,7 +45,8 @@ module soc_pll_gw5a #(
 `ifdef SIMULATION
 wire       w_unused_params;
 `else
-wire       w_clkout1;
+wire       w_clk_turbo;
+wire       w_clk_eco;
 wire       w_clkout2;
 wire       w_clkout3;
 wire       w_clkout4;
@@ -52,17 +55,20 @@ wire       w_clkout6;
 wire       w_clkfbout;
 wire [7:0] w_mdrdo;
 wire       w_gnd;
+wire [3:0] w_dcs_sel;
 `endif
 
 // ------------------------------------------------------------------------
 // Continuous Assignments
 // ------------------------------------------------------------------------
 `ifdef SIMULATION
-assign w_unused_params = (IDIV_SEL != 0) & (MDIV_SEL != 0) & (ODIV0_SEL != 0);
+assign w_unused_params = (IDIV_SEL != 0) & (MDIV_SEL != 0) & (ODIV0_SEL != 0) & (ODIV1_SEL != 0);
 assign o_clk_soc       = i_clk_50m;
-assign o_pll_lock      = w_unused_params;
+assign o_pll_lock      = w_unused_params & (i_turbo_req | ~i_turbo_req);
 `else
-assign w_gnd = 1'b0;
+assign w_gnd     = 1'b0;
+// Strict one-hot Glitchless DCS select: bit0 = 216.667 MHz Turbo, bit1 = 50.000 MHz Eco
+assign w_dcs_sel = {2'b00, ~i_turbo_req, i_turbo_req};
 `endif
 
 // ------------------------------------------------------------------------
@@ -78,14 +84,14 @@ PLLA #(
     .MDIV_FRAC_SEL    (0),
     .ODIV0_SEL        (ODIV0_SEL),
     .ODIV0_FRAC_SEL   (0),
-    .ODIV1_SEL        (8),
+    .ODIV1_SEL        (ODIV1_SEL),
     .ODIV2_SEL        (8),
     .ODIV3_SEL        (8),
     .ODIV4_SEL        (8),
     .ODIV5_SEL        (8),
     .ODIV6_SEL        (8),
     .CLKOUT0_EN       ("TRUE"),
-    .CLKOUT1_EN       ("FALSE"),
+    .CLKOUT1_EN       ("TRUE"),
     .CLKOUT2_EN       ("FALSE"),
     .CLKOUT3_EN       ("FALSE"),
     .CLKOUT4_EN       ("FALSE"),
@@ -148,8 +154,8 @@ PLLA #(
     .CLKOUT3_DT_STEP  (0)
 ) u_plla (
     .LOCK         (o_pll_lock),
-    .CLKOUT0      (o_clk_soc),
-    .CLKOUT1      (w_clkout1),
+    .CLKOUT0      (w_clk_turbo),
+    .CLKOUT1      (w_clk_eco),
     .CLKOUT2      (w_clkout2),
     .CLKOUT3      (w_clkout3),
     .CLKOUT4      (w_clkout4),
@@ -174,6 +180,21 @@ PLLA #(
     .MDOPC        (2'b00),
     .MDAINC       (w_gnd),
     .MDWDI        (8'd0)
+);
+
+// Hard Silicon Glitch-Free Dynamic Clock Selector (GW5A DCS, UG306 §3.2):
+// Hot-switches the entire SoC between 216.667 MHz Turbo (CLK0) and
+// 50.000 MHz Eco Standby (CLK1) with zero glitches and zero CDC!
+DCS #(
+    .DCS_MODE ("RISING")
+) u_dcs_dfs (
+    .CLKOUT   (o_clk_soc),
+    .CLKIN0   (w_clk_turbo),
+    .CLKIN1   (w_clk_eco),
+    .CLKIN2   (w_gnd),
+    .CLKIN3   (w_gnd),
+    .CLKSEL   (w_dcs_sel),
+    .SELFORCE (w_gnd)
 );
 `endif
 

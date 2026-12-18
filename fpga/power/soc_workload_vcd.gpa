@@ -13,7 +13,10 @@
         <DefaultIoToggleRate>1.00</DefaultIoToggleRate>
         <DefaultRmToggleRate>0.85</DefaultRmToggleRate>
     </DefaultConfig>
-    <GlobalEnable value="100"/>
+    <GlobalEnable value="100">
+        <Clock name="w_clk_soc" value="25"/>
+        <Clock name="w_clk_dp" value="2"/>
+    </GlobalEnable>
     <GlobalBsram clock_enable="7" read_probability="6" write_probability="2">
         <BSRam name="u_soc/gen_turbo_cpu.u_cpu/r_rf_r_rf_0_0_s" clock_a_enable="5" clock_b_enable="12" port_a_write="5" port_b_read="12" type="6"/>
         <BSRam name="u_soc/gen_turbo_cpu.u_cpu/gowin_add_SDPB_r_rf_r_rf_0_0_s" clock_a_enable="5" clock_b_enable="12" port_a_write="5" port_b_read="12" type="6"/>
