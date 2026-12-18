@@ -255,8 +255,10 @@ module systolic_accelerator_top #(
                     r_swap_w_raw_d1  <= 1'b0;
                     r_acc_valid_d1   <= 1'b0;
                 end else begin
-                    r_pipe_en_acc_d1 <= w_pipe_en;
-                    r_pipe_en_d1     <= w_pipe_en;
+                    // Gate PPU/Accum egress CE with w_fsm_busy -> shuts off 4x MULT27X36
+                    // DSPs + 264 PPU/Accum FFs during accelerator idle (0 cycle/timing cost!)
+                    r_pipe_en_acc_d1 <= w_pipe_en && w_fsm_busy;
+                    r_pipe_en_d1     <= w_pipe_en && w_fsm_busy;
                     r_load_w_ctrl_d1 <= w_load_w_ctrl;
                     r_swap_w_ctrl_d1 <= w_swap_w_ctrl;
                     r_load_w_raw_d1  <= w_load_w_raw;

@@ -170,12 +170,20 @@ module rv32i_turbo_core #(
     reg  [4:0]  r_rf_waddr;
     reg  [31:0] r_rf_wdata;
 
+    // Strictly state-gated CEB & OCE -> cuts RF SDPB read duty cycle from 100% -> ~15%!
+    wire w_rf_rd_ce  = r_st[S_DEC]    | r_st[S_RF_RD1];
+    wire w_rf_rd_oce = r_st[S_RF_RD1] | r_st[S_RF_RD2];
+
     always @(posedge i_clk) begin
         if (r_rf_we) begin
             r_rf[r_rf_waddr] <= r_rf_wdata;
         end
-        r_rf_s1 <= r_rf[r_rf_raddr];
-        r_rf_q  <= r_rf_s1;
+        if (w_rf_rd_ce) begin
+            r_rf_s1 <= r_rf[r_rf_raddr];
+        end
+        if (w_rf_rd_oce) begin
+            r_rf_q <= r_rf_s1;
+        end
     end
 
     assign o_axil_awaddr = o_axil_araddr;

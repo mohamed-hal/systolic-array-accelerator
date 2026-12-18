@@ -122,6 +122,7 @@ module soc_bram_axil #(
     reg [7:0]   r_b_q1_d;
     reg [7:0]   r_b_q2_d;
     reg [7:0]   r_b_q3_d;
+    reg         r_b_rd_d1;
 
     // Stall AR if a write is committing or a pipelined read is in flight
     assign o_s_axil_awready = ~r_aw_seen & ~r_bvalid;
@@ -232,6 +233,7 @@ module soc_bram_axil #(
     end
 
     // Internal DPB OREG pipeline stages (READ_MODE0/1 = 1'b1 -> 339.8 MHz on GW5A!)
+    // Both OCEA (r_rd_s1) and OCEB (r_b_rd_d1) are strictly read-gated -> zero idle OREG power!
     always @(posedge i_clk) begin
         if (r_rd_s1) begin
             r_a_q0_d <= r_a_q0;
@@ -239,10 +241,12 @@ module soc_bram_axil #(
             r_a_q2_d <= r_a_q2;
             r_a_q3_d <= r_a_q3;
         end
-        r_b_q0_d <= r_b_q0;
-        r_b_q1_d <= r_b_q1;
-        r_b_q2_d <= r_b_q2;
-        r_b_q3_d <= r_b_q3;
+        if (r_b_rd_d1) begin
+            r_b_q0_d <= r_b_q0;
+            r_b_q1_d <= r_b_q1;
+            r_b_q2_d <= r_b_q2;
+            r_b_q3_d <= r_b_q3;
+        end
     end
 
     assign o_b_rdata = {r_b_q3_d, r_b_q2_d, r_b_q1_d, r_b_q0_d};
@@ -265,7 +269,10 @@ module soc_bram_axil #(
             r_rvalid    <= 1'b0;
             r_rresp     <= RESP_OKAY;
             r_rd_oob    <= 1'b0;
+            r_b_rd_d1   <= 1'b0;
         end else begin
+            // Port B read output-register enable (OCEB power gating across 16 DPBs)
+            r_b_rd_d1 <= i_b_en & ~i_b_we;
             // Write response clear
             if (r_bvalid && i_s_axil_bready) begin
                 r_bvalid <= 1'b0;
