@@ -86,6 +86,10 @@ module systolic_accelerator_top #(
     // Parameters & Localparams
     // ------------------------------------------------------------------------
     localparam integer             ACT_LANE_W      = DATA_W + 2;
+    localparam integer             PIPE_DEEP       = 1;
+    localparam integer             USE_GW5A_DSP    = ((N == 4) && (DATA_W == 8)) ? 1 : 0;
+    localparam integer             PPU_EXTRA_PIPE  = (PIPE_DEEP != 0) ? 5 : 0;
+    localparam integer             EFF_EGRESS_D    = (PIPE_DEEP != 0) ? 4 : EGRESS_FIFO_D;
     // Exact lossless internal systolic partial-sum width for N rows of signed
     // DATA_W x DATA_W products starting from 0: max = N * 2^(2*DATA_W - 2),
     // fitting in (2*DATA_W + $clog2(N)) signed bits (18b for N=4, 19b for N=8).
@@ -145,9 +149,30 @@ module systolic_accelerator_top #(
     wire                       w_egress_pending;
     wire                       w_egress_ack;
 
+    // 1-Cycle Registered Datapath-Enable Pipeline Cut (PIPE_DEEP=1):
+    // Isolates u_w_fifo/o_empty & u_fsm combinational enable completely from
+    // u_w_skew, u_grid (8 DSPs), u_deskew, u_accum, u_ppu (4 DSPs), u_axis_master!
+    wire                       w_core_dp_en;
+    wire                       w_ppu_dp_en;
+    wire [N*DATA_W-1:0]        w_core_act_vec;
+    wire [N*DATA_W-1:0]        w_core_w_vec;
+    wire [N-1:0]               w_core_load_w_ctrl;
+    wire [N-1:0]               w_core_swap_w_ctrl;
+    wire                       w_core_load_w_raw;
+    wire                       w_core_swap_w_raw;
+    wire                       w_core_acc_valid;
+    wire                       w_core_acc_first_k;
+    wire                       w_core_acc_first_k_pre1;
+    wire                       w_core_acc_last_k;
+    wire                       w_core_acc_tlast;
+    wire [ROW_ADDR_W-1:0]      w_core_acc_row_idx;
+    wire [ROW_ADDR_W-1:0]      w_core_acc_row_idx_pre2;
+
     // Skew, Systolic Grid, and Deskew Interconnects (M2, M3, M4)
     wire [N-1:0]               w_load_w_ctrl;
     wire [N-1:0]               w_swap_w_ctrl;
+    wire                       w_load_w_raw;
+    wire                       w_swap_w_raw;
     wire [N*ACT_LANE_W-1:0]    w_act_skew_din;
     wire [N*ACT_LANE_W-1:0]    w_act_skew_dout;
     wire [N*DATA_W-1:0]        w_grid_act_vec;
@@ -161,9 +186,11 @@ module systolic_accelerator_top #(
     // Accumulator, PPU, and Egress Datapath Interconnects (M5, M6, M8, M9)
     wire                       w_acc_valid;
     wire                       w_acc_first_k;
+    wire                       w_acc_first_k_pre1;
     wire                       w_acc_last_k;
     wire                       w_acc_tlast;
     wire [ROW_ADDR_W-1:0]      w_acc_row_idx;
+    wire [ROW_ADDR_W-1:0]      w_acc_row_idx_pre2;
     wire                       w_ppu_valid_in;
     wire                       w_ppu_tlast_in;
     wire [N*ACC_W-1:0]         w_ppu_data_in;
@@ -183,27 +210,133 @@ module systolic_accelerator_top #(
     // ------------------------------------------------------------------------
     // Combinational & Sequential always Blocks
     // ------------------------------------------------------------------------
-    // None (purely structural top-level integration; static latency check below)
+    generate
+        if (PIPE_DEEP != 0) begin : gen_dp_en_pipe
+            (* syn_maxfan = 48 *) reg                  r_dp_en_d1;
+            (* syn_maxfan = 48 *) reg                  r_pipe_en_d1;
+            reg [N*DATA_W-1:0]                         r_act_vec_d1;
+            reg [N*DATA_W-1:0]                         r_w_vec_d1;
+            reg [N-1:0]                                r_load_w_ctrl_d1;
+            reg [N-1:0]                                r_swap_w_ctrl_d1;
+            reg                                        r_load_w_raw_d1;
+            reg                                        r_swap_w_raw_d1;
+            reg                                        r_acc_valid_d1;
+            reg                                        r_acc_first_k_d1;
+            reg                                        r_acc_first_k_pre1_d1;
+            reg                                        r_acc_last_k_d1;
+            reg                                        r_acc_tlast_d1;
+            reg [ROW_ADDR_W-1:0]                       r_acc_row_idx_d1;
+            reg [ROW_ADDR_W-1:0]                       r_acc_row_idx_pre2_d1;
+
+            always @(posedge i_clk) begin
+                if (!i_rst_n || w_soft_rst) begin
+                    r_dp_en_d1       <= 1'b0;
+                    r_pipe_en_d1     <= !i_rst_n ? 1'b1 : 1'b0;
+                    r_load_w_ctrl_d1 <= {N{1'b0}};
+                    r_swap_w_ctrl_d1 <= {N{1'b0}};
+                    r_load_w_raw_d1  <= 1'b0;
+                    r_swap_w_raw_d1  <= 1'b0;
+                    r_acc_valid_d1   <= 1'b0;
+                end else begin
+                    r_dp_en_d1       <= w_datapath_en;
+                    r_pipe_en_d1     <= w_pipe_en;
+                    r_load_w_ctrl_d1 <= w_load_w_ctrl;
+                    r_swap_w_ctrl_d1 <= w_swap_w_ctrl;
+                    r_load_w_raw_d1  <= w_load_w_raw;
+                    r_swap_w_raw_d1  <= w_swap_w_raw;
+                    r_acc_valid_d1   <= w_acc_valid;
+                end
+            end
+
+            always @(posedge i_clk) begin
+                r_act_vec_d1          <= w_act_vec;
+                r_w_vec_d1            <= w_w_vec;
+                r_acc_first_k_d1      <= w_acc_first_k;
+                r_acc_first_k_pre1_d1 <= w_acc_first_k_pre1;
+                r_acc_last_k_d1       <= w_acc_last_k;
+                r_acc_tlast_d1        <= w_acc_tlast;
+                r_acc_row_idx_d1      <= w_acc_row_idx;
+                r_acc_row_idx_pre2_d1 <= w_acc_row_idx_pre2;
+            end
+
+            assign w_core_dp_en            = r_dp_en_d1;
+            assign w_ppu_dp_en             = r_pipe_en_d1;
+            assign w_core_act_vec          = r_act_vec_d1;
+            assign w_core_w_vec            = r_w_vec_d1;
+            assign w_core_load_w_ctrl      = r_load_w_ctrl_d1;
+            assign w_core_swap_w_ctrl      = r_swap_w_ctrl_d1;
+            assign w_core_load_w_raw       = r_load_w_raw_d1;
+            assign w_core_swap_w_raw       = r_swap_w_raw_d1;
+            assign w_core_acc_valid        = r_acc_valid_d1;
+            assign w_core_acc_first_k      = r_acc_first_k_d1;
+            assign w_core_acc_first_k_pre1 = r_acc_first_k_pre1_d1;
+            assign w_core_acc_last_k       = r_acc_last_k_d1;
+            assign w_core_acc_tlast        = r_acc_tlast_d1;
+            assign w_core_acc_row_idx      = r_acc_row_idx_d1;
+            assign w_core_acc_row_idx_pre2 = r_acc_row_idx_pre2_d1;
+        end else begin : gen_dp_en_direct
+            assign w_core_dp_en            = w_datapath_en;
+            assign w_ppu_dp_en             = w_datapath_en;
+            assign w_core_act_vec          = w_act_vec;
+            assign w_core_w_vec            = w_w_vec;
+            assign w_core_load_w_ctrl      = w_load_w_ctrl;
+            assign w_core_swap_w_ctrl      = w_swap_w_ctrl;
+            assign w_core_load_w_raw       = w_load_w_raw;
+            assign w_core_swap_w_raw       = w_swap_w_raw;
+            assign w_core_acc_valid        = w_acc_valid;
+            assign w_core_acc_first_k      = w_acc_first_k;
+            assign w_core_acc_first_k_pre1 = w_acc_first_k_pre1;
+            assign w_core_acc_last_k       = w_acc_last_k;
+            assign w_core_acc_tlast        = w_acc_tlast;
+            assign w_core_acc_row_idx      = w_acc_row_idx;
+            assign w_core_acc_row_idx_pre2 = w_acc_row_idx_pre2;
+        end
+    endgenerate
 
     // ------------------------------------------------------------------------
     // Sub-Module Instantiations & generate Blocks
     // ------------------------------------------------------------------------
-    // Pack {load_w_ctrl[r], swap_w_ctrl[r], act_vec[r]} into ACT_LANE_W-bit
-    // lanes for act_skew, and unpack aligned outputs for systolic_array_grid.
+    // Activation Skew: bypassed in 8-DSP cascaded mode (rows 0+1 enter DSP0
+    // together and rows 2+3 enter DSP1 +1 cyc later); kept for generic N!=4.
     generate
-        for (r = 0; r < N; r = r + 1) begin : gen_act_lane
-            assign w_act_skew_din[r*ACT_LANE_W +: ACT_LANE_W] = {
-                w_load_w_ctrl[r],
-                w_swap_w_ctrl[r],
-                w_act_vec[r*DATA_W +: DATA_W]
-            };
+        if (USE_GW5A_DSP == 0) begin : gen_act_skew_mesh
+            /* verilator lint_off UNUSED */
+            wire w_unused_raw = &{1'b0, w_core_load_w_raw, w_core_swap_w_raw};
+            /* verilator lint_on UNUSED */
+            for (r = 0; r < N; r = r + 1) begin : gen_act_lane
+                assign w_act_skew_din[r*ACT_LANE_W +: ACT_LANE_W] = {
+                    w_core_load_w_ctrl[r],
+                    w_core_swap_w_ctrl[r],
+                    w_core_act_vec[r*DATA_W +: DATA_W]
+                };
 
-            assign w_grid_act_vec[r*DATA_W +: DATA_W] =
-                   w_act_skew_dout[r*ACT_LANE_W +: DATA_W];
-            assign w_grid_swap_w_vec[r] =
-                   w_act_skew_dout[(r*ACT_LANE_W) + DATA_W];
-            assign w_grid_load_w_vec[r] =
-                   w_act_skew_dout[(r*ACT_LANE_W) + DATA_W + 1];
+                assign w_grid_act_vec[r*DATA_W +: DATA_W] =
+                       w_act_skew_dout[r*ACT_LANE_W +: DATA_W];
+                assign w_grid_swap_w_vec[r] =
+                       w_act_skew_dout[(r*ACT_LANE_W) + DATA_W];
+                assign w_grid_load_w_vec[r] =
+                       w_act_skew_dout[(r*ACT_LANE_W) + DATA_W + 1];
+            end
+
+            skew_unit #(
+                .N      (N),
+                .LANE_W (ACT_LANE_W)
+            ) u_act_skew (
+                .i_clk         (i_clk),
+                .i_rst_n       (i_rst_n),
+                .i_datapath_en (w_core_dp_en),
+                .i_din_vec     (w_act_skew_din),
+                .o_dout_vec    (w_act_skew_dout)
+            );
+        end else begin : gen_act_direct_dsp
+            /* verilator lint_off UNUSED */
+            wire w_unused_ctrl = &{1'b0, w_core_load_w_ctrl, w_core_swap_w_ctrl};
+            /* verilator lint_on UNUSED */
+            assign w_act_skew_din    = {(N * ACT_LANE_W){1'b0}};
+            assign w_act_skew_dout   = {(N * ACT_LANE_W){1'b0}};
+            assign w_grid_act_vec    = w_core_act_vec;
+            assign w_grid_swap_w_vec = {N{w_core_swap_w_raw}};
+            assign w_grid_load_w_vec = {N{w_core_load_w_raw}};
         end
     endgenerate
 
@@ -295,41 +428,46 @@ module systolic_accelerator_top #(
         .TP_W          (TP_W),
         .MAX_TILE_ROWS (MAX_TILE_ROWS),
         .ROW_ADDR_W    (ROW_ADDR_W),
-        .ROW_CNT_W     (ROW_CNT_W)
+        .ROW_CNT_W     (ROW_CNT_W),
+        .EXTRA_PIPE    (PPU_EXTRA_PIPE)
     ) u_fsm (
-        .i_clk             (i_clk),
-        .i_rst_n           (i_rst_n),
-        .i_soft_rst        (w_soft_rst),
-        .i_start_pulse     (w_start_pulse),
-        .i_bias_en         (w_bias_en),
-        .i_act_valid       (w_act_valid),
-        .i_act_last        (w_act_last),
-        .i_w_valid         (w_w_valid),
-        .i_bias_done       (w_bias_done),
-        .i_pipe_en         (w_pipe_en),
-        .i_egress_pending  (w_egress_pending),
-        .o_datapath_en     (w_datapath_en),
-        .o_fsm_act_pop     (w_fsm_act_pop),
-        .o_fsm_w_pop       (w_fsm_w_pop),
-        .o_load_bias_en    (w_load_bias_en),
-        .o_load_w_ctrl     (w_load_w_ctrl),
-        .o_swap_w_ctrl     (w_swap_w_ctrl),
-        .o_acc_valid       (w_acc_valid),
-        .o_acc_first_k     (w_acc_first_k),
-        .o_acc_last_k      (w_acc_last_k),
-        .o_acc_tlast       (w_acc_tlast),
-        .o_egress_ack      (w_egress_ack),
-        .i_cfg_tk          (w_cfg_tk),
-        .i_cfg_m_rows      (w_cfg_m_rows),
-        .i_cfg_tm          (w_cfg_tm),
-        .i_cfg_tp          (w_cfg_tp),
-        .o_acc_row_idx     (w_acc_row_idx),
-        .o_busy            (w_fsm_busy),
-        .o_done            (w_fsm_done),
-        .o_tile_done_pulse (w_fsm_tile_done_pulse),
-        .o_stall_flag      (w_stall_flag),
-        .o_cycle_cnt       (w_fsm_cycle_cnt),
-        .o_active_cyc_cnt  (w_fsm_active_cyc_cnt)
+        .i_clk              (i_clk),
+        .i_rst_n            (i_rst_n),
+        .i_soft_rst         (w_soft_rst),
+        .i_start_pulse      (w_start_pulse),
+        .i_bias_en          (w_bias_en),
+        .i_act_valid        (w_act_valid),
+        .i_act_last         (w_act_last),
+        .i_w_valid          (w_w_valid),
+        .i_bias_done        (w_bias_done),
+        .i_pipe_en          (w_pipe_en),
+        .i_egress_pending   (w_egress_pending),
+        .o_datapath_en      (w_datapath_en),
+        .o_fsm_act_pop      (w_fsm_act_pop),
+        .o_fsm_w_pop        (w_fsm_w_pop),
+        .o_load_bias_en     (w_load_bias_en),
+        .o_load_w_ctrl      (w_load_w_ctrl),
+        .o_swap_w_ctrl      (w_swap_w_ctrl),
+        .o_load_w_raw       (w_load_w_raw),
+        .o_swap_w_raw       (w_swap_w_raw),
+        .o_acc_valid        (w_acc_valid),
+        .o_acc_first_k      (w_acc_first_k),
+        .o_acc_first_k_pre1 (w_acc_first_k_pre1),
+        .o_acc_last_k       (w_acc_last_k),
+        .o_acc_tlast        (w_acc_tlast),
+        .o_egress_ack       (w_egress_ack),
+        .i_cfg_tk           (w_cfg_tk),
+        .i_cfg_m_rows       (w_cfg_m_rows),
+        .i_cfg_tm           (w_cfg_tm),
+        .i_cfg_tp           (w_cfg_tp),
+        .o_acc_row_idx      (w_acc_row_idx),
+        .o_acc_row_idx_pre2 (w_acc_row_idx_pre2),
+        .o_busy             (w_fsm_busy),
+        .o_done             (w_fsm_done),
+        .o_tile_done_pulse  (w_fsm_tile_done_pulse),
+        .o_stall_flag       (w_stall_flag),
+        .o_cycle_cnt        (w_fsm_cycle_cnt),
+        .o_active_cyc_cnt   (w_fsm_active_cyc_cnt)
     );
 
     // Module 7: Dual-Channel AXI4-Stream Ingress & 4-Beat Bias Collector
@@ -366,18 +504,6 @@ module systolic_accelerator_top #(
         .o_bias_vec          (w_bias_vec)
     );
 
-    // Module 3 (Activation + Control Skew): Delays lane r by r active cycles
-    skew_unit #(
-        .N      (N),
-        .LANE_W (ACT_LANE_W)
-    ) u_act_skew (
-        .i_clk         (i_clk),
-        .i_rst_n       (i_rst_n),
-        .i_datapath_en (w_datapath_en),
-        .i_din_vec     (w_act_skew_din),
-        .o_dout_vec    (w_act_skew_dout)
-    );
-
     // Module 3 (Weight Column Skew): Delays column c by c active cycles
     skew_unit #(
         .N      (N),
@@ -385,21 +511,22 @@ module systolic_accelerator_top #(
     ) u_w_skew (
         .i_clk         (i_clk),
         .i_rst_n       (i_rst_n),
-        .i_datapath_en (w_datapath_en),
-        .i_din_vec     (w_w_vec),
+        .i_datapath_en (w_core_dp_en),
+        .i_din_vec     (w_core_w_vec),
         .o_dout_vec    (w_grid_w_col_vec)
     );
 
-    // Module 2: N x N Weight-Stationary Systolic Array Grid (Modules 1 x N^2)
+    // Module 2: N x N Weight-Stationary Systolic Array Grid (8-DSP cascade for N=4)
     systolic_array_grid #(
-        .N           (N),
-        .DATA_W      (DATA_W),
-        .ACC_W       (GRID_PSUM_W),
-        .USE_OP_ISOL (USE_OP_ISOL)
+        .N            (N),
+        .DATA_W       (DATA_W),
+        .ACC_W        (GRID_PSUM_W),
+        .USE_OP_ISOL  (USE_OP_ISOL),
+        .USE_GW5A_DSP (USE_GW5A_DSP)
     ) u_grid (
         .i_clk          (i_clk),
         .i_rst_n        (i_rst_n),
-        .i_datapath_en  (w_datapath_en),
+        .i_datapath_en  (w_core_dp_en),
         .i_swap_w_vec   (w_grid_swap_w_vec),
         .i_load_w_vec   (w_grid_load_w_vec),
         .i_act_vec      (w_grid_act_vec),
@@ -415,7 +542,7 @@ module systolic_accelerator_top #(
     ) u_deskew (
         .i_clk         (i_clk),
         .i_rst_n       (i_rst_n),
-        .i_datapath_en (w_datapath_en),
+        .i_datapath_en (w_core_dp_en),
         .i_din_vec     (w_grid_psum_bot_vec),
         .o_dout_vec    (w_deskew_out_narrow)
     );
@@ -435,42 +562,47 @@ module systolic_accelerator_top #(
         end
     endgenerate
 
-    // Module 5: K-Tiling Accumulator & Bias Adder
+    // Module 5: K-Tiling Accumulator & Bias Adder (4x SDPB OREG when PIPE_DEEP=1)
     accum_bank #(
         .N             (N),
         .ACC_W         (ACC_W),
         .MAX_TILE_ROWS (MAX_TILE_ROWS),
-        .ROW_ADDR_W    (ROW_ADDR_W)
+        .ROW_ADDR_W    (ROW_ADDR_W),
+        .PIPE_DEEP     (PIPE_DEEP)
     ) u_accum (
         .i_clk           (i_clk),
         .i_rst_n         (i_rst_n),
         .i_soft_rst      (w_soft_rst),
-        .i_datapath_en   (w_datapath_en),
-        .i_valid_in      (w_acc_valid),
-        .i_tlast_in      (w_acc_tlast),
-        .i_is_first_k    (w_acc_first_k),
-        .i_is_last_k     (w_acc_last_k),
+        .i_datapath_en   (w_core_dp_en),
+        .i_pipe_en       (w_ppu_dp_en),
+        .i_valid_in      (w_core_acc_valid),
+        .i_tlast_in      (w_core_acc_tlast),
+        .i_is_first_k    (w_core_acc_first_k),
+        .i_is_first_k_pre1 (w_core_acc_first_k_pre1),
+        .i_is_last_k     (w_core_acc_last_k),
         .i_bias_en       (w_bias_en),
         .o_ppu_valid_out (w_ppu_valid_in),
         .o_ppu_tlast_out (w_ppu_tlast_in),
-        .i_row_idx       (w_acc_row_idx),
+        .i_row_idx       (w_core_acc_row_idx),
+        .i_row_idx_pre2  (w_core_acc_row_idx_pre2),
         .i_deskew_in     (w_deskew_out),
         .i_bias_in       (w_bias_vec),
         .o_ppu_data_out  (w_ppu_data_in)
     );
 
-    // Module 6: Fused 2-Stage Vector Post-Processing Unit
+    // Module 6: Fused Vector Post-Processing Unit (6-stage DSP pipeline when PIPE_DEEP=1)
     ppu_vector #(
-        .N       (N),
-        .DATA_W  (DATA_W),
-        .ACC_W   (ACC_W),
-        .M0_W    (M0_W),
-        .SHIFT_W (SHIFT_W)
+        .N         (N),
+        .DATA_W    (DATA_W),
+        .ACC_W     (ACC_W),
+        .M0_W      (M0_W),
+        .SHIFT_W   (SHIFT_W),
+        .PIPE_DEEP (PIPE_DEEP)
     ) u_ppu (
         .i_clk         (i_clk),
         .i_rst_n       (i_rst_n),
         .i_soft_rst    (w_soft_rst),
-        .i_datapath_en (w_datapath_en),
+        .i_datapath_en (w_ppu_dp_en),
         .i_valid_in    (w_ppu_valid_in),
         .i_tlast_in    (w_ppu_tlast_in),
         .o_valid_out   (w_ppu_valid_out),
@@ -487,12 +619,12 @@ module systolic_accelerator_top #(
     axi_stream_master_if #(
         .N             (N),
         .DATA_W        (DATA_W),
-        .EGRESS_FIFO_D (EGRESS_FIFO_D)
+        .EGRESS_FIFO_D (EFF_EGRESS_D)
     ) u_axis_master (
         .i_clk            (i_clk),
         .i_rst_n          (i_rst_n),
         .i_soft_rst       (w_soft_rst),
-        .i_datapath_en    (w_datapath_en),
+        .i_datapath_en    (w_ppu_dp_en),
         .i_ppu_valid_in   (w_ppu_valid_out),
         .i_ppu_tlast_in   (w_ppu_tlast_out),
         .i_m_axis_tready  (i_m_axis_out_tready),

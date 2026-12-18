@@ -16,10 +16,10 @@ module tb_accum_bank;
 
     accum_bank #(.N(N), .ACC_W(ACC_W), .MAX_TILE_ROWS(MAX_TILE_ROWS), .ROW_ADDR_W(ROW_ADDR_W)) dut (
         .i_clk(clk), .i_rst_n(rst_n), .i_soft_rst(soft_rst),
-        .i_datapath_en(datapath_en), .i_valid_in(valid_in), .i_tlast_in(tlast_in),
-        .i_is_first_k(is_first_k), .i_is_last_k(is_last_k), .i_bias_en(bias_en),
+        .i_datapath_en(datapath_en), .i_pipe_en(1'b1), .i_valid_in(valid_in), .i_tlast_in(tlast_in),
+        .i_is_first_k(is_first_k), .i_is_first_k_pre1(is_first_k), .i_is_last_k(is_last_k), .i_bias_en(bias_en),
         .o_ppu_valid_out(ppu_valid_out), .o_ppu_tlast_out(ppu_tlast_out),
-        .i_row_idx(row_idx), .i_deskew_in(deskew_in), .i_bias_in(bias_in),
+        .i_row_idx(row_idx), .i_row_idx_pre2(row_idx), .i_deskew_in(deskew_in), .i_bias_in(bias_in),
         .o_ppu_data_out(ppu_data_out)
     );
 

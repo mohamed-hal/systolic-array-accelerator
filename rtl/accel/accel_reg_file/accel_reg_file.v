@@ -48,6 +48,7 @@ module accel_reg_file #(
     input  wire                   i_fsm_tile_done_pulse,
     input  wire                   i_stall_flag,
     output reg                    o_start_pulse,
+    (* syn_maxfan = 8 *)
     output reg                    o_soft_rst,
 
     // Data Inputs
@@ -110,6 +111,8 @@ module accel_reg_file #(
     wire               w_tile_cfg_invalid;
     wire               w_tile_cnt_invalid;
     wire               w_ctrl_soft_rst_req;
+    wire               w_ctrl_wr_base;
+    wire               w_wr_base_ok;
     wire               w_valid_wr_commit;
     wire               w_start_wr;
     wire               w_soft_rst_wr;
@@ -138,13 +141,14 @@ module accel_reg_file #(
     assign w_ctrl_soft_rst_req = (i_reg_wr_addr == ADDR_CTRL) &&
                                  i_reg_wr_strb[0] && i_reg_wr_data[1];
 
+    assign w_ctrl_wr_base    = i_reg_wr_en && !w_wr_unaligned &&
+                               (i_reg_wr_addr == ADDR_CTRL) && i_reg_wr_strb[0];
+    assign w_wr_base_ok      = i_reg_wr_en && !w_wr_unaligned && !i_fsm_busy;
     assign w_valid_wr_commit = i_reg_wr_en && !o_reg_wr_err;
-    assign w_start_wr        = w_valid_wr_commit && (i_reg_wr_addr == ADDR_CTRL) &&
-                               i_reg_wr_strb[0] && i_reg_wr_data[0] && !i_reg_wr_data[1];
-    assign w_soft_rst_wr     = w_valid_wr_commit && (i_reg_wr_addr == ADDR_CTRL) &&
-                               i_reg_wr_strb[0] && i_reg_wr_data[1];
-    assign w_done_clr_wr     = w_valid_wr_commit && (i_reg_wr_addr == ADDR_CTRL) &&
-                               i_reg_wr_strb[0] && i_reg_wr_data[2];
+    assign w_start_wr        = w_ctrl_wr_base && !i_fsm_busy &&
+                               i_reg_wr_data[0] && !i_reg_wr_data[1];
+    assign w_soft_rst_wr     = w_ctrl_wr_base && i_reg_wr_data[1];
+    assign w_done_clr_wr     = w_ctrl_wr_base && !i_fsm_busy && i_reg_wr_data[2];
     assign w_status_rd       = i_reg_rd_en && !o_reg_rd_err &&
                                (i_reg_rd_addr == ADDR_STATUS);
 
@@ -275,29 +279,23 @@ module accel_reg_file #(
             end
 
             // Configuration registers (retained across soft_rst and start_pulse)
-            if (w_valid_wr_commit) begin
-                case (i_reg_wr_addr)
-                    ADDR_TILE_CFG : begin
-                        o_cfg_tk     <= c_tk_next[TK_W-1:0];
-                        o_cfg_m_rows <= c_m_rows_next[ROW_CNT_W-1:0];
-                    end
-                    ADDR_PPU_CFG : begin
-                        o_act_mode <= c_act_mode_next;
-                        o_bias_en  <= c_bias_en_next;
-                        o_out_zp   <= c_out_zp_next[DATA_W-1:0];
-                    end
-                    ADDR_QUANT_CFG : begin
-                        o_quant_m0    <= {c_m0_b1_next, c_m0_b0_next};
-                        o_quant_shift <= c_shift_next;
-                    end
-                    ADDR_TILE_CNT : begin
-                        o_cfg_tp <= c_tp_next[TP_W-1:0];
-                        o_cfg_tm <= c_tm_next[TM_W-1:0];
-                    end
-                    default : begin
-                        // No config register update for CTRL or RO/invalid addresses
-                    end
-                endcase
+            // PPU_CFG and QUANT_CFG have no range errors -> bypass range-check wire!
+            if (w_wr_base_ok && (i_reg_wr_addr == ADDR_PPU_CFG)) begin
+                o_act_mode <= c_act_mode_next;
+                o_bias_en  <= c_bias_en_next;
+                o_out_zp   <= c_out_zp_next[DATA_W-1:0];
+            end
+            if (w_wr_base_ok && (i_reg_wr_addr == ADDR_QUANT_CFG)) begin
+                o_quant_m0    <= {c_m0_b1_next, c_m0_b0_next};
+                o_quant_shift <= c_shift_next;
+            end
+            if (w_wr_base_ok && (i_reg_wr_addr == ADDR_TILE_CFG) && !w_tile_cfg_invalid) begin
+                o_cfg_tk     <= c_tk_next[TK_W-1:0];
+                o_cfg_m_rows <= c_m_rows_next[ROW_CNT_W-1:0];
+            end
+            if (w_wr_base_ok && (i_reg_wr_addr == ADDR_TILE_CNT) && !w_tile_cnt_invalid) begin
+                o_cfg_tp <= c_tp_next[TP_W-1:0];
+                o_cfg_tm <= c_tm_next[TM_W-1:0];
             end
         end
     end

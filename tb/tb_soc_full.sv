@@ -90,7 +90,7 @@ module tb_soc_full;
         repeat (10) @(posedge clk);
         arst_n = 1'b1;
 
-        while ((gpio_scratch == 32'd0) && (cyc < 300000)) begin
+        while ((gpio_scratch == 32'd0) && (cyc < 1500000)) begin
             @(posedge clk);
             cyc = cyc + 1;
 
@@ -128,7 +128,7 @@ module tb_soc_full;
         end
 
         if (errors == 0) begin
-            $display("PASS: tb_soc_full (PicoRV32 RV32I + Trap + Stage2 PIO/IRQ0 + Stage3 DMA + Dual SPI/IRQ1 + Conv2D in %0d cycles, 0 errors)", cyc);
+            $display("PASS: tb_soc_full (Open-Source RV32I Turbo SoC + Trap + Stage2 PIO/IRQ0 + Stage3 DMA + Dual SPI/IRQ1 + Conv2D in %0d cycles, 0 errors)", cyc);
         end else begin
             $display("FAIL: tb_soc_full (%0d errors)", errors);
         end

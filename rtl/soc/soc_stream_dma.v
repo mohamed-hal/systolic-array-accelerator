@@ -125,29 +125,38 @@ module soc_stream_dma #(
     reg                r_done;
     reg  [31:0]        r_cycles;
 
-    // Weight channel runtime (countdown-to-zero bias/weight framing -> 0 comparators!)
+    // Weight channel runtime (2-cycle DPB OREG latency + countdown framing)
     reg  [ADDR_W-1:0]  r_w_ptr;
     reg  [ADDR_W-1:0]  r_w_rem;
     reg  [7:0]         r_w_bias_rem;
     reg  [7:0]         r_w_wt_rem;
-    reg                r_w_rd_pend;
-    reg                r_w_rd_tuser;
+    reg                r_w_rd_p1;
+    reg                r_w_rd_p2;
+    reg                r_w_rd_tuser_p1;
+    reg                r_w_rd_tuser_p2;
     reg                r_w_buf_valid;
     reg  [31:0]        r_w_buf_data;
     reg                r_w_buf_tuser;
 
-    // Activation channel runtime (countdown-to-zero tile tlast + 2-slot queue)
+    // Activation channel runtime (2-cycle DPB OREG latency + 2-slot queue)
     reg  [ADDR_W-1:0]  r_a_ptr;
     reg  [ADDR_W-1:0]  r_a_rem;
     reg  [ADDR_W-1:0]  r_a_tile_rem;
-    reg                r_a_rd_pend;
-    reg                r_a_rd_tlast;
+    reg                r_a_rd_p1;
+    reg                r_a_rd_p2;
+    reg                r_a_rd_tlast_p1;
+    reg                r_a_rd_tlast_p2;
     reg                r_a_buf_valid;
     reg  [31:0]        r_a_buf_data;
     reg                r_a_buf_tlast;
     reg                r_a_skid_valid;
     reg  [31:0]        r_a_skid_data;
     reg                r_a_skid_tlast;
+
+    // Pre-registered non-zero flags (1-bit FFs -> 0 LUTs on TREADY & BRAM CEB!)
+    reg                r_w_rem_nz;
+    reg                r_a_rem_nz;
+    reg                r_o_rem_nz;
 
     // Output drain runtime
     reg  [ADDR_W-1:0]  r_o_ptr;
@@ -170,9 +179,10 @@ module soc_stream_dma #(
     assign o_s_axil_wready  = ~r_w_seen  & ~r_bvalid;
     assign w_aw_hs          = i_s_axil_awvalid & o_s_axil_awready;
     assign w_w_hs           = i_s_axil_wvalid  & o_s_axil_wready;
-    assign w_wr_commit      = (r_aw_seen | w_aw_hs) & (r_w_seen | w_w_hs);
-    assign w_wr_idx_eff     = r_aw_seen ? r_awidx : i_s_axil_awaddr[5:2];
-    assign w_wr_data_eff    = r_w_seen  ? r_wdata : i_s_axil_wdata;
+    // Commit strictly from local registered r_awidx/r_wdata (cuts decoder -> DMA!)
+    assign w_wr_commit      = r_aw_seen & r_w_seen & ~r_bvalid;
+    assign w_wr_idx_eff     = r_awidx;
+    assign w_wr_data_eff    = r_wdata;
     assign o_s_axil_arready = ~r_rvalid;
     assign w_ar_hs          = i_s_axil_arvalid & o_s_axil_arready;
 
@@ -188,32 +198,32 @@ module soc_stream_dma #(
 
     assign w_w_hs_axis = r_w_buf_valid & i_m_axis_w_tready;
     assign w_a_hs_axis = r_a_buf_valid & i_m_axis_act_tready;
-    assign w_w_rem_nz  = |r_w_rem;
-    assign w_a_rem_nz  = |r_a_rem;
-    assign w_o_rem_nz  = |r_o_rem;
-    assign w_w_done    = ~w_w_rem_nz & ~r_w_rd_pend & ~r_w_buf_valid;
-    assign w_a_done    = ~w_a_rem_nz & ~r_a_rd_pend & ~r_a_buf_valid & ~r_a_skid_valid;
+    assign w_w_rem_nz  = r_w_rem_nz;
+    assign w_a_rem_nz  = r_a_rem_nz;
+    assign w_o_rem_nz  = r_o_rem_nz;
+    assign w_w_done    = ~w_w_rem_nz & ~r_w_rd_p1 & ~r_w_rd_p2 & ~r_w_buf_valid;
+    assign w_a_done    = ~w_a_rem_nz & ~r_a_rd_p1 & ~r_a_rd_p2 & ~r_a_buf_valid & ~r_a_skid_valid;
     assign w_o_done    = ~w_o_rem_nz;
 
     // Port B Arbitration (Priority 1: Out Drain, 2: Weight Read, 3: Act Read)
+    // Pure FF-driven TREADY & BRAM CEB: ZERO comb path from u_accel tvalid/tready!
     wire       w_do_o_wr;
     wire       w_w_need_rd;
     wire       w_a_need_rd;
     wire       w_do_w_rd;
     wire       w_do_a_rd;
-    wire [1:0] w_a_occ_after_fill;
+    wire [2:0] w_a_occ_cur;
 
-    assign w_do_o_wr           = r_busy & w_o_rem_nz & i_s_axis_out_tvalid;
-    assign o_s_axis_out_tready = w_do_o_wr;
+    assign o_s_axis_out_tready = r_busy & r_o_rem_nz;
+    assign w_do_o_wr           = o_s_axis_out_tready & i_s_axis_out_tvalid;
 
-    assign w_w_need_rd = r_busy & w_w_rem_nz & ~r_w_rd_pend & (~r_w_buf_valid | w_w_hs_axis);
+    assign w_w_need_rd = r_busy & w_w_rem_nz & ~r_w_rd_p1 & ~r_w_rd_p2 & ~r_w_buf_valid;
     assign w_do_w_rd   = ~w_do_o_wr & w_w_need_rd;
 
-    assign w_a_occ_after_fill = ({1'b0, r_a_buf_valid} + {1'b0, r_a_skid_valid})
-                              - {1'b0, w_a_hs_axis}
-                              + {1'b0, r_a_rd_pend};
-    assign w_a_need_rd        = r_busy & w_a_rem_nz & ~w_a_occ_after_fill[1];
-    assign w_do_a_rd          = ~w_do_o_wr & ~w_do_w_rd & w_a_need_rd;
+    assign w_a_occ_cur = ({2'b00, r_a_buf_valid} + {2'b00, r_a_skid_valid})
+                       + ({2'b00, r_a_rd_p1} + {2'b00, r_a_rd_p2});
+    assign w_a_need_rd = r_busy & w_a_rem_nz & ~w_a_occ_cur[2] & ~w_a_occ_cur[1];
+    assign w_do_a_rd   = ~w_do_o_wr & ~w_do_w_rd & w_a_need_rd;
 
     // DTCM Port B & AXI4-Stream Master Outputs
     assign o_mem_en            = w_do_o_wr | w_do_w_rd | w_do_a_rd;
@@ -245,12 +255,12 @@ module soc_stream_dma #(
 
     // Non-reset datapath buffer registers (guarded by valid flags -> saves reset LUTs)
     always @(posedge i_clk) begin
-        if (r_busy && r_w_rd_pend) begin
+        if (r_busy && r_w_rd_p2) begin
             r_w_buf_data  <= i_mem_rdata;
-            r_w_buf_tuser <= r_w_rd_tuser;
+            r_w_buf_tuser <= r_w_rd_tuser_p2;
         end
         if (r_busy) begin
-            case ({w_a_hs_axis, r_a_rd_pend})
+            case ({w_a_hs_axis, r_a_rd_p2})
                 2'b10: begin
                     if (r_a_skid_valid) begin
                         r_a_buf_data  <= r_a_skid_data;
@@ -260,10 +270,10 @@ module soc_stream_dma #(
                 2'b01: begin
                     if (!r_a_buf_valid) begin
                         r_a_buf_data  <= i_mem_rdata;
-                        r_a_buf_tlast <= r_a_rd_tlast;
+                        r_a_buf_tlast <= r_a_rd_tlast_p2;
                     end else begin
                         r_a_skid_data  <= i_mem_rdata;
-                        r_a_skid_tlast <= r_a_rd_tlast;
+                        r_a_skid_tlast <= r_a_rd_tlast_p2;
                     end
                 end
                 2'b11: begin
@@ -271,10 +281,10 @@ module soc_stream_dma #(
                         r_a_buf_data   <= r_a_skid_data;
                         r_a_buf_tlast  <= r_a_skid_tlast;
                         r_a_skid_data  <= i_mem_rdata;
-                        r_a_skid_tlast <= r_a_rd_tlast;
+                        r_a_skid_tlast <= r_a_rd_tlast_p2;
                     end else begin
                         r_a_buf_data  <= i_mem_rdata;
-                        r_a_buf_tlast <= r_a_rd_tlast;
+                        r_a_buf_tlast <= r_a_rd_tlast_p2;
                     end
                 end
                 default: ;
@@ -308,18 +318,25 @@ module soc_stream_dma #(
             r_w_rem         <= CNT_ZERO;
             r_w_bias_rem    <= 8'd0;
             r_w_wt_rem      <= 8'd0;
-            r_w_rd_pend     <= 1'b0;
-            r_w_rd_tuser    <= 1'b0;
+            r_w_rd_p1       <= 1'b0;
+            r_w_rd_p2       <= 1'b0;
+            r_w_rd_tuser_p1 <= 1'b0;
+            r_w_rd_tuser_p2 <= 1'b0;
             r_w_buf_valid   <= 1'b0;
             r_a_ptr         <= CNT_ZERO;
             r_a_rem         <= CNT_ZERO;
             r_a_tile_rem    <= CNT_ZERO;
-            r_a_rd_pend     <= 1'b0;
-            r_a_rd_tlast    <= 1'b0;
+            r_a_rd_p1       <= 1'b0;
+            r_a_rd_p2       <= 1'b0;
+            r_a_rd_tlast_p1 <= 1'b0;
+            r_a_rd_tlast_p2 <= 1'b0;
             r_a_buf_valid   <= 1'b0;
             r_a_skid_valid  <= 1'b0;
             r_o_ptr         <= CNT_ZERO;
             r_o_rem         <= CNT_ZERO;
+            r_w_rem_nz      <= 1'b0;
+            r_a_rem_nz      <= 1'b0;
+            r_o_rem_nz      <= 1'b0;
         end else begin
             // AXI4-Lite Write Channel
             if (r_bvalid && i_s_axil_bready) begin
@@ -375,13 +392,18 @@ module soc_stream_dma #(
                 r_busy         <= 1'b0;
                 r_done         <= 1'b0;
                 r_w_rem        <= CNT_ZERO;
-                r_w_rd_pend    <= 1'b0;
+                r_w_rem_nz     <= 1'b0;
+                r_w_rd_p1      <= 1'b0;
+                r_w_rd_p2      <= 1'b0;
                 r_w_buf_valid  <= 1'b0;
                 r_a_rem        <= CNT_ZERO;
-                r_a_rd_pend    <= 1'b0;
+                r_a_rem_nz     <= 1'b0;
+                r_a_rd_p1      <= 1'b0;
+                r_a_rd_p2      <= 1'b0;
                 r_a_buf_valid  <= 1'b0;
                 r_a_skid_valid <= 1'b0;
                 r_o_rem        <= CNT_ZERO;
+                r_o_rem_nz     <= 1'b0;
             end else begin
                 if (w_done_clear) begin
                     r_done <= 1'b0;
@@ -393,43 +415,52 @@ module soc_stream_dma #(
                     r_cycles       <= 32'd0;
                     r_w_ptr        <= r_cfg_w_base;
                     r_w_rem        <= r_cfg_w_total;
+                    r_w_rem_nz     <= |r_cfg_w_total;
                     r_w_bias_rem   <= r_cfg_w_bias_pt;
                     r_w_wt_rem     <= r_cfg_w_wt_pt;
-                    r_w_rd_pend    <= 1'b0;
+                    r_w_rd_p1      <= 1'b0;
+                    r_w_rd_p2      <= 1'b0;
                     r_w_buf_valid  <= 1'b0;
                     r_a_ptr        <= r_cfg_a_base;
                     r_a_rem        <= r_cfg_a_total;
+                    r_a_rem_nz     <= |r_cfg_a_total;
                     r_a_tile_rem   <= r_cfg_a_pt;
-                    r_a_rd_pend    <= 1'b0;
+                    r_a_rd_p1      <= 1'b0;
+                    r_a_rd_p2      <= 1'b0;
                     r_a_buf_valid  <= 1'b0;
                     r_a_skid_valid <= 1'b0;
                     r_o_ptr        <= r_cfg_o_base;
                     r_o_rem        <= r_cfg_o_total;
+                    r_o_rem_nz     <= |r_cfg_o_total;
                 end else if (r_busy) begin
                     r_cycles <= r_cycles + 32'd1;
 
                     // 1) Output drain write
                     if (w_do_o_wr) begin
-                        r_o_ptr <= r_o_ptr + CNT_ONE;
-                        r_o_rem <= r_o_rem - CNT_ONE;
+                        r_o_ptr    <= r_o_ptr + CNT_ONE;
+                        r_o_rem    <= r_o_rem - CNT_ONE;
+                        r_o_rem_nz <= (r_o_rem != CNT_ONE);
                     end
 
                     // 2) Weight channel valid tracking & countdown bias/weight framing
-                    if (r_w_rd_pend) begin
+                    if (r_w_rd_p2) begin
                         r_w_buf_valid <= 1'b1;
                     end else if (w_w_hs_axis) begin
                         r_w_buf_valid <= 1'b0;
                     end
 
-                    r_w_rd_pend <= w_do_w_rd;
+                    r_w_rd_p1       <= w_do_w_rd;
+                    r_w_rd_p2       <= r_w_rd_p1;
+                    r_w_rd_tuser_p2 <= r_w_rd_tuser_p1;
                     if (w_do_w_rd) begin
-                        r_w_ptr <= r_w_ptr + CNT_ONE;
-                        r_w_rem <= r_w_rem - CNT_ONE;
+                        r_w_ptr    <= r_w_ptr + CNT_ONE;
+                        r_w_rem    <= r_w_rem - CNT_ONE;
+                        r_w_rem_nz <= (r_w_rem != CNT_ONE);
                         if (|r_w_bias_rem) begin
-                            r_w_rd_tuser <= 1'b1;
-                            r_w_bias_rem <= r_w_bias_rem - 8'd1;
+                            r_w_rd_tuser_p1 <= 1'b1;
+                            r_w_bias_rem    <= r_w_bias_rem - 8'd1;
                         end else begin
-                            r_w_rd_tuser <= 1'b0;
+                            r_w_rd_tuser_p1 <= 1'b0;
                             if (r_w_wt_rem <= 8'd1) begin
                                 r_w_bias_rem <= r_cfg_w_bias_pt;
                                 r_w_wt_rem   <= r_cfg_w_wt_pt;
@@ -440,7 +471,7 @@ module soc_stream_dma #(
                     end
 
                     // 3) Activation 2-slot valid tracking & countdown tile tlast
-                    case ({w_a_hs_axis, r_a_rd_pend})
+                    case ({w_a_hs_axis, r_a_rd_p2})
                         2'b10: begin
                             if (r_a_skid_valid) begin
                                 r_a_buf_valid  <= 1'b1;
@@ -462,15 +493,18 @@ module soc_stream_dma #(
                         default: ;
                     endcase
 
-                    r_a_rd_pend <= w_do_a_rd;
+                    r_a_rd_p1       <= w_do_a_rd;
+                    r_a_rd_p2       <= r_a_rd_p1;
+                    r_a_rd_tlast_p2 <= r_a_rd_tlast_p1;
                     if (w_do_a_rd) begin
-                        r_a_ptr <= r_a_ptr + CNT_ONE;
-                        r_a_rem <= r_a_rem - CNT_ONE;
+                        r_a_ptr    <= r_a_ptr + CNT_ONE;
+                        r_a_rem    <= r_a_rem - CNT_ONE;
+                        r_a_rem_nz <= (r_a_rem != CNT_ONE);
                         if (r_a_tile_rem == CNT_ONE) begin
-                            r_a_rd_tlast <= 1'b1;
-                            r_a_tile_rem <= r_cfg_a_pt;
+                            r_a_rd_tlast_p1 <= 1'b1;
+                            r_a_tile_rem    <= r_cfg_a_pt;
                         end else begin
-                            r_a_rd_tlast <= 1'b0;
+                            r_a_rd_tlast_p1 <= 1'b0;
                             if (|r_a_tile_rem) begin
                                 r_a_tile_rem <= r_a_tile_rem - CNT_ONE;
                             end

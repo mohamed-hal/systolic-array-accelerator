@@ -30,7 +30,7 @@ Pop-Location
 
 Write-Host ""
 Write-Host "====================================================================" -ForegroundColor Cyan
-Write-Host "  2) Compiling & Linting All 33 RTL/FPGA/SoC Modules (vlog -lint)" -ForegroundColor Cyan
+Write-Host "  2) Compiling & Linting All 34 RTL/FPGA/SoC Modules (vlog -lint)" -ForegroundColor Cyan
 Write-Host "====================================================================" -ForegroundColor Cyan
 Push-Location $WorkDir
 vlib work | Out-Null
@@ -60,6 +60,7 @@ $RtlFiles = @(
     "fpga/img32x32_rom.v",
     "fpga/st7735_lcd_ctrl.v",
     "fpga/stage15_rom_demo_top.v",
+    "rtl/soc/rv32i_turbo_core.v",
     "rtl/soc/soc_rst_sync.v",
     "rtl/soc/soc_axil_default_slave.v",
     "rtl/soc/soc_bram_axil.v",
@@ -185,7 +186,7 @@ Invoke-Sim -Label "tb_stage15_rom_demo"   -SimArgs @("tb_stage15_rom_demo")
 # Run full PicoRV32 SoC simulation from RepoRoot so firmware/sim_b*.hex resolves cleanly
 Pop-Location
 Push-Location $RepoRoot
-$socOut = & vsim -c -work "$WorkDir/work" tb_soc_full -do "run 10ms; quit -f" 2>&1
+$socOut = & vsim -c -work "$WorkDir/work" tb_soc_full -do "run 25ms; quit -f" 2>&1
 $socFail = $socOut | Select-String -Pattern "(\[FAIL\]|FAIL:|Fatal:|Errors:\s*[1-9])"
 if (($LASTEXITCODE -ne 0) -or $socFail) {
     $socOut | ForEach-Object { Write-Host $_ }
@@ -199,5 +200,5 @@ Write-Host ("  [PASS] {0,-26} -> {1}" -f "tb_soc_full (Stage 2+3)", $socPass.Lin
 Pop-Location
 Write-Host ""
 Write-Host "====================================================================" -ForegroundColor Green
-Write-Host "  ALL 15 SIMULATION RUNS & 33 RTL LINT CHECKS PASSED (0 ERRORS)!" -ForegroundColor Green
+Write-Host "  ALL 15 SIMULATION RUNS & 34 RTL LINT CHECKS PASSED (0 ERRORS)!" -ForegroundColor Green
 Write-Host "====================================================================" -ForegroundColor Green

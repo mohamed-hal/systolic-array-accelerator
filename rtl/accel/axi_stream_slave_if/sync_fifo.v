@@ -32,7 +32,7 @@ module sync_fifo #(
     input  wire              i_wr_en,
     input  wire              i_rd_en,
     output reg               o_full,
-    output wire              o_empty,
+    output reg               o_empty,
 
     // Data Inputs
     input  wire [DATA_W-1:0] i_wr_data,
@@ -73,8 +73,7 @@ wire [OCC_W-1:0]  w_occ_next;
 // ------------------------------------------------------------------------
 // Continuous Assignments
 // ------------------------------------------------------------------------
-// Combinational FWFT head readout, empty flag, and next occupancy
-assign o_empty    = (r_occ == OCC_ZERO);
+// Combinational FWFT head readout and next occupancy (o_empty is registered)
 assign o_rd_data  = r_mem[r_rd_ptr];
 assign w_push     = i_wr_en && !o_full;
 assign w_pop      = i_rd_en && !o_empty;
@@ -87,18 +86,19 @@ assign w_occ_next = (w_push && !w_pop) ? (r_occ + OCC_ONE) :
 // ------------------------------------------------------------------------
 // Non-reset FIFO data storage (o_empty prevents reading uninitialized slots)
 always @(posedge i_clk) begin
-    if (i_rst_n && !i_flush && w_push) begin
+    if (w_push) begin
         r_mem[r_wr_ptr] <= i_wr_data;
     end
 end
 
-// Synchronous circular FIFO pointers and registered full flag
+// Synchronous circular FIFO pointers and registered full/empty flags
 always @(posedge i_clk) begin
     if (!i_rst_n || i_flush) begin
         r_wr_ptr <= PTR_ZERO;
         r_rd_ptr <= PTR_ZERO;
         r_occ    <= OCC_ZERO;
         o_full   <= 1'b0;
+        o_empty  <= 1'b1;
     end else begin
         if (w_push) begin
             r_wr_ptr <= (r_wr_ptr == PTR_LAST) ? PTR_ZERO : (r_wr_ptr + PTR_ONE);
@@ -106,8 +106,9 @@ always @(posedge i_clk) begin
         if (w_pop) begin
             r_rd_ptr <= (r_rd_ptr == PTR_LAST) ? PTR_ZERO : (r_rd_ptr + PTR_ONE);
         end
-        r_occ  <= w_occ_next;
-        o_full <= (w_occ_next == OCC_FULL);
+        r_occ   <= w_occ_next;
+        o_full  <= (w_occ_next == OCC_FULL);
+        o_empty <= (w_occ_next == OCC_ZERO);
     end
 end
 

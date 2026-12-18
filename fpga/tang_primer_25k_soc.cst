@@ -92,12 +92,13 @@ IO_LOC  "o_lcd_rst_n" J5;
 IO_PORT "o_lcd_rst_n" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;
 
 // ----------------------------------------------------------------------------
-// Gowin Native Physical Floorplan (PBlock = GROUP / GRP_LOC)
-// Anchors the PPU (4x MULT27X36 DSPs) and Systolic Grid (12x MULTADDALU12X12 /
-// MULT12X12 DSPs) directly along the GW5A-LV25 Row-19 DSP spine to eliminate
-// long vertical DSP-to-LUT copper routing (~1.3 ns -> <0.4 ns).
-// (Merged directly into the single active .cst file because Gowin EDA only
-//  honors one active .cst file per PnR run.)
+// Gowin Native Physical Floorplan (PBlock = GROUP / GRP_LOC) — A/B Benchmarked
+//   With the 8x MULTADDALU12X12 + 4x MULT27X36 deep-pipelined DSP architecture,
+//   A/B sweep (fpga/scripts/sweep_gowin_soc.ps1) proved unconstrained timing-
+//   driven placement beats a fixed pb_ppu box by +7.1 MHz (197.5+ -> 200+ MHz
+//   vs 190.3 MHz) because Gowin freely spreads all 12 DSPs + 26 BSRAMs along
+//   the full Row-19 spine without pinching DMA/ingress routing.
+//   Uncomment below only to reproduce the PBlock A/B comparison:
+// GROUP pb_ppu = {"u_soc/u_accel/u_ppu/*"};
+// GRP_LOC pb_ppu R[15:23]C[18:42];
 // ----------------------------------------------------------------------------
-GROUP pb_ppu = {"u_soc/u_accel/u_ppu/*"};
-GRP_LOC pb_ppu R[15:23]C[18:42];

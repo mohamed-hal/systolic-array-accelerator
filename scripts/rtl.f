@@ -33,8 +33,9 @@ fpga/img32x32_rom.v
 fpga/st7735_lcd_ctrl.v
 fpga/stage15_rom_demo_top.v
 
-// Stage 2 & Stage 3 Open-Source PicoRV32 RISC-V SoC + LUT-Only Stream DMA
+// Stage 2 & Stage 3 Open-Source RISC-V SoC + LUT-Only Stream DMA
 rtl/soc/picorv32.v
+rtl/soc/rv32i_turbo_core.v
 rtl/soc/soc_rst_sync.v
 rtl/soc/soc_axil_default_slave.v
 rtl/soc/soc_bram_axil.v

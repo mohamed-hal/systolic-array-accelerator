@@ -88,9 +88,9 @@ assign w_rd_ptr_next = (r_rd_ptr == LAST_PTR) ? ZERO_PTR : (r_rd_ptr + ONE_PTR);
 // ------------------------------------------------------------------------
 // Combinational & Sequential always Blocks
 // ------------------------------------------------------------------------
-// Non-reset FIFO data storage (o_empty guards readout)
+// Non-reset FIFO data storage (o_empty guards readout; cuts i_rst_n off RAMREG CE!)
 always @(posedge i_clk) begin
-    if (i_rst_n && !i_flush && w_do_push) begin
+    if (w_do_push) begin
         r_mem[r_wr_ptr] <= i_wr_data;
     end
 end

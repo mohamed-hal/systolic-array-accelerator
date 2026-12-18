@@ -121,10 +121,11 @@ module soc_stream_pio #(
     assign o_s_axil_wready  = ~r_w_seen  & ~r_bvalid;
     assign w_aw_hs          = i_s_axil_awvalid & o_s_axil_awready;
     assign w_w_hs           = i_s_axil_wvalid  & o_s_axil_wready;
-    assign w_wr_commit      = (r_aw_seen | w_aw_hs) & (r_w_seen | w_w_hs);
+    // Commit strictly from local registered r_awaddr/r_wdata (cuts decoder -> accel FIFO!)
+    assign w_wr_commit      = r_aw_seen & r_w_seen & ~r_bvalid;
 
-    assign w_wr_addr_eff    = r_aw_seen ? r_awaddr : i_s_axil_awaddr;
-    assign w_wr_data_eff    = r_w_seen  ? r_wdata  : i_s_axil_wdata;
+    assign w_wr_addr_eff    = r_awaddr;
+    assign w_wr_data_eff    = r_wdata;
 
     // Errata E3 explicit write decode
     assign w_sel_wdata      = w_wr_commit & (w_wr_addr_eff[5:2] == ADDR_WDATA[5:2]);
