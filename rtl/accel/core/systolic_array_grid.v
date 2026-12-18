@@ -97,9 +97,10 @@ generate
     for (r = 0; r < N; r = r + 1) begin : gen_row
         for (c = 0; c < N; c = c + 1) begin : gen_col
             mac_pe #(
-                .DATA_W      (DATA_W),
-                .ACC_W       (ACC_W),
-                .USE_OP_ISOL (USE_OP_ISOL)
+                .DATA_W       (DATA_W),
+                .ACC_W        (ACC_W),
+                .USE_OP_ISOL  (USE_OP_ISOL),
+                .USE_DSP_MULT ((r < 2) ? 1 : 0)
             ) u_mac_pe (
                 .i_clk         (i_clk),
                 .i_rst_n       (i_rst_n),

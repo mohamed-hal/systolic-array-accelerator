@@ -148,7 +148,6 @@ Write-Host "====================================================================
 Write-Host "  GOWIN EDA BACKEND OPTIMIZATION SWEEP (Split Syn/Impl SDC + Area Opt + Multicycle Relax + Strategy Sweep)" -ForegroundColor Cyan
 Write-Host "============================================================================================================================" -ForegroundColor Cyan
 
-Invoke-GowinPoint -Tag "ssram_50M_ref"   -OptGoal "area" -ImplPeriodNs 20.0 -PlaceOpt 1 -RouteOpt 1 -Replicate 0 -UseMulticycle 1
-Invoke-GowinPoint -Tag "ssram_p10.8_noPB" -OptGoal "area" -ImplPeriodNs 10.8 -PlaceOpt 1 -RouteOpt 1 -Replicate 0 -UseMulticycle 1
-Invoke-GowinPoint -Tag "ssram_p10.8_PB"   -OptGoal "area" -ImplPeriodNs 10.8 -PlaceOpt 1 -RouteOpt 1 -Replicate 0 -UseMulticycle 1 -ExtraCst "constraints/pblock_soc.cst"
-Invoke-GowinPoint -Tag "ssram_p10.5_PB_r" -OptGoal "area" -ImplPeriodNs 10.5 -PlaceOpt 1 -RouteOpt 1 -Replicate 1 -UseMulticycle 1 -ExtraCst "constraints/pblock_soc.cst"
+Invoke-GowinPoint -Tag "rtl_50M_ref"   -OptGoal "area" -ImplPeriodNs 20.0  -PlaceOpt 1 -RouteOpt 1 -Replicate 0 -UseMulticycle 1
+Invoke-GowinPoint -Tag "rtl_p9.0_PB"   -OptGoal "area" -ImplPeriodNs 9.0   -PlaceOpt 1 -RouteOpt 1 -Replicate 1 -UseMulticycle 1
+Invoke-GowinPoint -Tag "rtl_p8.75_PB"  -OptGoal "area" -ImplPeriodNs 8.75  -PlaceOpt 1 -RouteOpt 1 -Replicate 1 -UseMulticycle 1

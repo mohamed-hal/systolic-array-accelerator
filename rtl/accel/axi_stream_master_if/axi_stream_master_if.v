@@ -79,8 +79,6 @@ module axi_stream_master_if #(
     wire [OCC_W-1:0]  w_occ_next;
     wire [BEAT_W-1:0] w_fifo_head;
 
-    integer idx;
-
     // ------------------------------------------------------------------------
     // Continuous Assignments
     // ------------------------------------------------------------------------
@@ -106,9 +104,9 @@ module axi_stream_master_if #(
     assign w_rd_ptr_next = (r_rd_ptr == (EGRESS_FIFO_D[PTR_W-1:0] - PTR_ONE)) ?
                            {PTR_W{1'b0}} : (r_rd_ptr + PTR_ONE);
 
-    assign w_occ_next = r_occ +
-                        (w_fifo_we  ? OCC_ONE : {OCC_W{1'b0}}) -
-                        (w_fifo_pop ? OCC_ONE : {OCC_W{1'b0}});
+    assign w_occ_next = (w_fifo_we && !w_fifo_pop) ? (r_occ + OCC_ONE) :
+                        (!w_fifo_we && w_fifo_pop) ? (r_occ - OCC_ONE) :
+                                                     r_occ;
 
     assign w_fifo_head     = r_fifo_mem[r_rd_ptr];
     assign o_m_axis_tvalid = (r_occ != {OCC_W{1'b0}});
@@ -118,13 +116,17 @@ module axi_stream_master_if #(
     // ------------------------------------------------------------------------
     // Sequential Always Blocks
     // ------------------------------------------------------------------------
+    // Non-reset data storage write (o_m_axis_tvalid guards empty readout)
+    always @(posedge i_clk) begin
+        if (w_fifo_we && i_rst_n && !w_soft_rst_exec) begin
+            r_fifo_mem[r_wr_ptr] <= {i_ppu_tlast_in, i_ppu_data_in};
+        end
+    end
+
     // Depth-3 elastic skid FIFO pointers, occupancy, registered pipe_en,
     // sticky egress_pending, and protocol-safe soft_rst deferral.
     always @(posedge i_clk) begin
         if (!i_rst_n) begin
-            for (idx = 0; idx < EGRESS_FIFO_D; idx = idx + 1) begin
-                r_fifo_mem[idx] <= {BEAT_W{1'b0}};
-            end
             r_wr_ptr         <= {PTR_W{1'b0}};
             r_rd_ptr         <= {PTR_W{1'b0}};
             r_occ            <= {OCC_W{1'b0}};
@@ -145,8 +147,7 @@ module axi_stream_master_if #(
             end
 
             if (w_fifo_we) begin
-                r_fifo_mem[r_wr_ptr] <= {i_ppu_tlast_in, i_ppu_data_in};
-                r_wr_ptr             <= w_wr_ptr_next;
+                r_wr_ptr <= w_wr_ptr_next;
             end
 
             if (w_fifo_pop) begin

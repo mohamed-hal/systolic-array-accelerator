@@ -97,18 +97,22 @@ always @(posedge i_clk) begin
     end
 end
 
-// Registered PPU output & valid/tlast handshake with sync reset / soft_rst (R17.1)
+// Registered PPU valid/tlast control with sync reset / soft_rst (R17.1)
 always @(posedge i_clk) begin
     if (!i_rst_n || i_soft_rst) begin
         o_ppu_valid_out <= 1'b0;
         o_ppu_tlast_out <= 1'b0;
-        o_ppu_data_out  <= {(N * ACC_W){1'b0}};
     end else if (i_datapath_en) begin
         o_ppu_valid_out <= i_valid_in && i_is_last_k;
         o_ppu_tlast_out <= i_valid_in && i_is_last_k && i_tlast_in;
-        if (i_valid_in && i_is_last_k) begin
-            o_ppu_data_out <= w_sum;
-        end
+    end
+end
+
+// Non-reset PPU output data register (safe: downstream PPU qualifies data with
+// o_ppu_valid_out; cuts 128 FFs off reset/CE critical path)
+always @(posedge i_clk) begin
+    if (i_datapath_en && i_valid_in && i_is_last_k) begin
+        o_ppu_data_out <= w_sum;
     end
 end
 
