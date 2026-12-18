@@ -28,6 +28,8 @@ module PPU_Stage1 #(
 
     // Control / Handshake
     input  wire                         i_datapath_en,
+    input  wire                         i_valid_in,
+    input  wire                         i_s1_busy,
     input  wire [1:0]                   i_act_mode,
 
     // Data Inputs
@@ -50,6 +52,7 @@ wire signed [ACC_W-1:0]      w_act_val   = w_zero_act  ? {ACC_W{1'b0}} :
 
 generate
     if (PIPE_DEEP == 0) begin : gen_legacy_1cyc
+        wire                    w_unused_vld = i_valid_in ^ i_s1_busy;
         wire signed [M0_W:0]    w_m0_ext;
         wire signed [MUL_W-1:0] w_mul_next;
         reg  signed [MUL_W-1:0] r_mul_out;
@@ -60,7 +63,7 @@ generate
         always @(posedge i_clk) begin
             if (!i_rst_n || i_soft_rst) begin
                 r_mul_out <= {MUL_W{1'b0}};
-            end else if (i_datapath_en) begin
+            end else if (i_datapath_en && (w_unused_vld | ~w_unused_vld)) begin
                 r_mul_out <= w_mul_next;
             end
         end
@@ -68,10 +71,34 @@ generate
         assign o_mul_out = r_mul_out;
     end else begin : gen_deep_3cyc
         // Feed 1-LUT4 activation directly into hard MULT27X36 BREG (0 fabric FFs,
-        // saves 128 FFs + 1 cycle latency while keeping >300 MHz DSP timing!)
-        wire w_dsp_rst;
+        // saves 128 FFs + 1 cycle latency while keeping >300 MHz DSP timing!).
+        // Dual DSP Power Gating (100% pipeline-safe, 0 LUTs on DOUT path!):
+        //   1) Idle-Stage Gating: freezes MULT27X36 CE0=0 whenever no valid beats
+        //      occupy Stage 1 (i_s1_busy == 0: bias, preload, & non-last K-tiles!)
+        //   2) ReLU Sparsity Zero-Skipping: tracks 3-stage zero occupancy inside
+        //      MULT27X36 (BREG->PREG->OREG); once all 3 stages hold 0 and the
+        //      incoming valid ReLU-clamped beat is 0, freezes MULT27X36 CE0 = 0!
+        wire      w_dsp_rst;
+        wire      w_zero_beat;
+        reg [2:0] r_zero_pipe;
+        wire      w_zero_skip;
+        wire      w_dsp_ce;
 
-        assign w_dsp_rst = !i_rst_n;
+        assign w_dsp_rst   = !i_rst_n;
+        assign w_zero_beat = i_valid_in && w_zero_act;
+
+        always @(posedge i_clk) begin
+            if (w_dsp_rst) begin
+                r_zero_pipe <= 3'b111;
+            end else if (i_soft_rst) begin
+                r_zero_pipe <= 3'b000;
+            end else if (i_datapath_en && i_s1_busy) begin
+                r_zero_pipe <= {r_zero_pipe[1:0], w_zero_beat};
+            end
+        end
+
+        assign w_zero_skip = w_zero_beat && (&r_zero_pipe);
+        assign w_dsp_ce    = i_datapath_en && i_s1_busy && !w_zero_skip;
 
 `ifdef SYNTHESIS
         if ((ACC_W == 32) && (M0_W == 16)) begin : gen_gw5a_dsp
@@ -104,7 +131,7 @@ generate
                 .PSEL    (1'b0),
                 .PADDSUB (1'b0),
                 .CLK     ({1'b0, i_clk}),
-                .CE      ({1'b0, i_datapath_en}),
+                .CE      ({1'b0, w_dsp_ce}),
                 .RESET   ({1'b0, w_dsp_rst})
             );
 
@@ -121,7 +148,7 @@ generate
                     r_b_reg <= {ACC_W{1'b0}};
                     r_p_reg <= {MUL_W{1'b0}};
                     r_o_reg <= {MUL_W{1'b0}};
-                end else if (i_datapath_en) begin
+                end else if (w_dsp_ce) begin
                     r_a_reg <= $signed({1'b0, i_quant_m0});
                     r_b_reg <= w_act_val;
                     r_p_reg <= r_b_reg * r_a_reg;
@@ -144,7 +171,7 @@ generate
                 r_b_reg <= {ACC_W{1'b0}};
                 r_p_reg <= {MUL_W{1'b0}};
                 r_o_reg <= {MUL_W{1'b0}};
-            end else if (i_datapath_en) begin
+            end else if (w_dsp_ce) begin
                 r_a_reg <= $signed({1'b0, i_quant_m0});
                 r_b_reg <= w_act_val;
                 r_p_reg <= r_b_reg * r_a_reg;

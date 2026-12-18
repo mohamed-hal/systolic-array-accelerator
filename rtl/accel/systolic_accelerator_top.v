@@ -35,7 +35,8 @@ module systolic_accelerator_top #(
     parameter integer EGRESS_FIFO_D = 3,
     parameter integer AXIL_AW       = 6,
     parameter integer AXIL_DW       = 32,
-    parameter integer USE_OP_ISOL   = 0
+    parameter integer USE_OP_ISOL   = 0,
+    parameter integer USE_DCE_CG    = 0
 ) (
     // Clocks and Resets
     input  wire                   i_clk,
@@ -158,6 +159,7 @@ module systolic_accelerator_top #(
     wire                       w_acc_dp_en;
     wire                       w_acc_pipe_en;
     wire                       w_ppu_dp_en;
+    wire                       w_master_dp_en;
     wire [N*DATA_W-1:0]        w_core_act_vec;
     wire [N*DATA_W-1:0]        w_core_w_vec;
     wire [N-1:0]               w_core_load_w_ctrl;
@@ -202,6 +204,13 @@ module systolic_accelerator_top #(
     wire                       w_ppu_tlast_out;
     wire [N*DATA_W-1:0]        w_ppu_data_out;
 
+    // Hard Silicon Clock-Tree Gating (GW5A DCE) for Heavy Compute Core
+    wire                       w_clk_dp;
+    reg  [1:0]                 r_cg_tail;
+    wire                       w_dp_clk_en;
+    (* syn_maxfan = 24 *) reg  r_dp_rst_n;
+    wire                       w_dp_rst_n;
+
     // Generate Loop Index
     genvar                     r;
 
@@ -210,6 +219,49 @@ module systolic_accelerator_top #(
     // ------------------------------------------------------------------------
     // Live STATUS[0] busy flag exported at top level
     assign o_busy_flag = w_fsm_busy;
+
+    // Keep gated compute clock alive during reset, start, busy, and 2-cycle drain tail;
+    // freezes clock tree (0 MHz) across u_grid/u_deskew/u_accum/u_ppu during idle!
+    always @(posedge i_clk) begin
+        if (!i_rst_n || w_soft_rst || w_start_pulse || w_fsm_busy) begin
+            r_cg_tail <= 2'b11;
+        end else if (r_cg_tail != 2'b00) begin
+            r_cg_tail <= r_cg_tail - 2'b01;
+        end
+    end
+    assign w_dp_clk_en = (!i_rst_n) || w_soft_rst || w_start_pulse || w_fsm_busy || (r_cg_tail != 2'b00);
+
+    generate
+        if ((PIPE_DEEP != 0) && (USE_DCE_CG != 0)) begin : gen_dp_dce
+`ifndef SIMULATION
+            DCE u_dp_dce (
+                .CLKIN  (i_clk),
+                .CE     (w_dp_clk_en),
+                .CLKOUT (w_clk_dp)
+            );
+            // Local reset register inside w_clk_dp domain (0 cross-clock reset skew!)
+            always @(posedge w_clk_dp or negedge i_rst_n) begin
+                if (!i_rst_n) r_dp_rst_n <= 1'b0;
+                else          r_dp_rst_n <= 1'b1;
+            end
+            assign w_dp_rst_n = r_dp_rst_n;
+`else
+            /* verilator lint_off UNUSED */
+            wire w_unused_cg = w_dp_clk_en;
+            /* verilator lint_on UNUSED */
+            assign w_clk_dp   = i_clk;
+            always @(posedge i_clk) r_dp_rst_n <= i_rst_n;
+            assign w_dp_rst_n = i_rst_n & (r_dp_rst_n | ~r_dp_rst_n);
+`endif
+        end else begin : gen_dp_direct_clk
+            /* verilator lint_off UNUSED */
+            wire w_unused_cg = w_dp_clk_en;
+            /* verilator lint_on UNUSED */
+            assign w_clk_dp   = i_clk;
+            always @(posedge i_clk) r_dp_rst_n <= i_rst_n;
+            assign w_dp_rst_n = i_rst_n & (r_dp_rst_n | ~r_dp_rst_n);
+        end
+    endgenerate
 
     // ------------------------------------------------------------------------
     // Combinational & Sequential always Blocks
@@ -222,6 +274,7 @@ module systolic_accelerator_top #(
             (* syn_preserve = 1 *) (* syn_maxfan = 32 *) reg r_dp_en_acc_d1;
             (* syn_preserve = 1 *) (* syn_maxfan = 32 *) reg r_pipe_en_acc_d1;
             (* syn_preserve = 1 *) (* syn_maxfan = 32 *) reg r_pipe_en_d1;
+            reg                                        r_master_pipe_en_d1;
             reg [N*DATA_W-1:0]                         r_act_vec_d1;
             reg [N*DATA_W-1:0]                         r_w_vec_d1;
             reg [N-1:0]                                r_load_w_ctrl_d1;
@@ -236,19 +289,35 @@ module systolic_accelerator_top #(
             reg [ROW_ADDR_W-1:0]                       r_acc_row_idx_d1;
             reg [ROW_ADDR_W-1:0]                       r_acc_row_idx_pre2_d1;
 
-            // w_datapath_en is already gated low by (!i_rst_n || w_soft_rst) in
-            // u_fsm -> direct FF capture removes reset LW muxes off r_dp_en_*_d1!
-            always @(posedge i_clk) begin
-                r_dp_en_d1      <= w_datapath_en;
-                r_dp_en_grid_d1 <= w_datapath_en;
-                r_dp_en_dsk_d1  <= w_datapath_en;
-                r_dp_en_acc_d1  <= w_datapath_en;
-            end
-
+            // Dedicated always-on enable FF for u_axis_master (stays strictly in i_clk domain!)
             always @(posedge i_clk) begin
                 if (!i_rst_n || w_soft_rst) begin
-                    r_pipe_en_acc_d1 <= !i_rst_n ? 1'b1 : 1'b0;
-                    r_pipe_en_d1     <= !i_rst_n ? 1'b1 : 1'b0;
+                    r_master_pipe_en_d1 <= !i_rst_n ? 1'b1 : 1'b0;
+                end else begin
+                    r_master_pipe_en_d1 <= w_pipe_en && w_fsm_busy;
+                end
+            end
+
+            // All compute-core pipeline-cut registers live inside DCE-gated w_clk_dp domain
+            // -> ZERO high-fanout CE nets cross w_clk_soc -> w_clk_dp!
+            always @(posedge w_clk_dp) begin
+                if (!w_dp_rst_n) begin
+                    r_dp_en_d1      <= 1'b0;
+                    r_dp_en_grid_d1 <= 1'b0;
+                    r_dp_en_dsk_d1  <= 1'b0;
+                    r_dp_en_acc_d1  <= 1'b0;
+                end else begin
+                    r_dp_en_d1      <= w_datapath_en;
+                    r_dp_en_grid_d1 <= w_datapath_en;
+                    r_dp_en_dsk_d1  <= w_datapath_en;
+                    r_dp_en_acc_d1  <= w_datapath_en;
+                end
+            end
+
+            always @(posedge w_clk_dp) begin
+                if (!w_dp_rst_n || w_soft_rst) begin
+                    r_pipe_en_acc_d1 <= !w_dp_rst_n ? 1'b1 : 1'b0;
+                    r_pipe_en_d1     <= !w_dp_rst_n ? 1'b1 : 1'b0;
                     r_load_w_ctrl_d1 <= {N{1'b0}};
                     r_swap_w_ctrl_d1 <= {N{1'b0}};
                     r_load_w_raw_d1  <= 1'b0;
@@ -267,7 +336,7 @@ module systolic_accelerator_top #(
                 end
             end
 
-            always @(posedge i_clk) begin
+            always @(posedge w_clk_dp) begin
                 r_act_vec_d1          <= w_act_vec;
                 r_w_vec_d1            <= w_w_vec;
                 r_acc_first_k_d1      <= w_acc_first_k;
@@ -284,6 +353,7 @@ module systolic_accelerator_top #(
             assign w_acc_dp_en             = r_dp_en_acc_d1;
             assign w_acc_pipe_en           = r_pipe_en_acc_d1;
             assign w_ppu_dp_en             = r_pipe_en_d1;
+            assign w_master_dp_en          = r_master_pipe_en_d1;
             assign w_core_act_vec          = r_act_vec_d1;
             assign w_core_w_vec            = r_w_vec_d1;
             assign w_core_load_w_ctrl      = r_load_w_ctrl_d1;
@@ -304,6 +374,7 @@ module systolic_accelerator_top #(
             assign w_acc_dp_en             = w_datapath_en;
             assign w_acc_pipe_en           = w_datapath_en;
             assign w_ppu_dp_en             = w_datapath_en;
+            assign w_master_dp_en          = w_datapath_en;
             assign w_core_act_vec          = w_act_vec;
             assign w_core_w_vec            = w_w_vec;
             assign w_core_load_w_ctrl      = w_load_w_ctrl;
@@ -536,8 +607,8 @@ module systolic_accelerator_top #(
         .N      (N),
         .LANE_W (DATA_W)
     ) u_w_skew (
-        .i_clk         (i_clk),
-        .i_rst_n       (i_rst_n),
+        .i_clk         (w_clk_dp),
+        .i_rst_n       (w_dp_rst_n),
         .i_datapath_en (w_core_dp_en),
         .i_din_vec     (w_core_w_vec),
         .o_dout_vec    (w_grid_w_col_vec)
@@ -551,8 +622,8 @@ module systolic_accelerator_top #(
         .USE_OP_ISOL  (USE_OP_ISOL),
         .USE_GW5A_DSP (USE_GW5A_DSP)
     ) u_grid (
-        .i_clk          (i_clk),
-        .i_rst_n        (i_rst_n),
+        .i_clk          (w_clk_dp),
+        .i_rst_n        (w_dp_rst_n),
         .i_datapath_en  (w_grid_dp_en),
         .i_swap_w_vec   (w_grid_swap_w_vec),
         .i_load_w_vec   (w_grid_load_w_vec),
@@ -567,8 +638,8 @@ module systolic_accelerator_top #(
         .N     (N),
         .ACC_W (GRID_PSUM_W)
     ) u_deskew (
-        .i_clk         (i_clk),
-        .i_rst_n       (i_rst_n),
+        .i_clk         (w_clk_dp),
+        .i_rst_n       (w_dp_rst_n),
         .i_datapath_en (w_dsk_dp_en),
         .i_din_vec     (w_grid_psum_bot_vec),
         .o_dout_vec    (w_deskew_out_narrow)
@@ -597,8 +668,8 @@ module systolic_accelerator_top #(
         .ROW_ADDR_W    (ROW_ADDR_W),
         .PIPE_DEEP     (PIPE_DEEP)
     ) u_accum (
-        .i_clk           (i_clk),
-        .i_rst_n         (i_rst_n),
+        .i_clk           (w_clk_dp),
+        .i_rst_n         (w_dp_rst_n),
         .i_soft_rst      (w_soft_rst),
         .i_datapath_en   (w_acc_dp_en),
         .i_pipe_en       (w_acc_pipe_en),
@@ -626,8 +697,8 @@ module systolic_accelerator_top #(
         .SHIFT_W   (SHIFT_W),
         .PIPE_DEEP (PIPE_DEEP)
     ) u_ppu (
-        .i_clk         (i_clk),
-        .i_rst_n       (i_rst_n),
+        .i_clk         (w_clk_dp),
+        .i_rst_n       (w_dp_rst_n),
         .i_soft_rst    (w_soft_rst),
         .i_datapath_en (w_ppu_dp_en),
         .i_valid_in    (w_ppu_valid_in),
@@ -651,7 +722,7 @@ module systolic_accelerator_top #(
         .i_clk            (i_clk),
         .i_rst_n          (i_rst_n),
         .i_soft_rst       (w_soft_rst),
-        .i_datapath_en    (w_ppu_dp_en),
+        .i_datapath_en    (w_master_dp_en),
         .i_ppu_valid_in   (w_ppu_valid_out),
         .i_ppu_tlast_in   (w_ppu_tlast_out),
         .i_m_axis_tready  (i_m_axis_out_tready),

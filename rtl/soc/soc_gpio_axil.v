@@ -8,10 +8,15 @@
 //                and reads synchronized PMOD-BTN 4+4 + Dock S2 push-button.
 //
 // Register Map (AXIL_AW = 6):
-//   0x00 GPIO_LED   (R/W) : [7:0] PMOD-LEDx8 (active-high), [8] led_ready, [9] led_done
-//   0x04 GPIO_BTN   (R)   : [3:0] PMOD BTN0..3 (active-high), [7:4] PMOD SW0..3, [8] Dock S2
-//   0x08 SYS_TIMER  (R)   : 32-bit free-running 50 MHz cycle counter
-//   0x0C SCRATCH    (R/W) : 32-bit general-purpose debug/status register (checked by TB!)
+//   0x00 GPIO_LED      (R/W) : [7:0] PMOD-LEDx8 (active-high), [8] led_ready, [9] led_done
+//   0x04 GPIO_BTN      (R)   : [3:0] PMOD BTN0..3 (active-high), [7:4] PMOD SW0..3, [8] Dock S2
+//   0x08 SYS_TIMER     (R)   : 32-bit free-running SoC cycle counter
+//   0x0C SCRATCH       (R/W) : 32-bit general-purpose debug/status register (checked by TB!)
+//   0x10 PMU_CTRL      (R/W) : W[1:0] DFS mode (00=Auto 50M<->216.7M, 01=Force Turbo, 10=Eco)
+//                              W[2]   W1P clear sparsity & turbo telemetry counters
+//                              R[8]   live turbo_active, R[9] live accel_busy
+//   0x14 SPARSITY_CNT  (R)   : [31:16] zero INT8 output lanes, [15:0] total output lanes
+//   0x18 TURBO_CYC_CNT (R)   : 32-bit hardware counter of cycles in 216.67 MHz Turbo mode
 //
 // Clock Domain : i_clk (50 MHz)
 // Reset Type   : Synchronous active-low (i_rst_n)
@@ -49,11 +54,18 @@ module soc_gpio_axil #(
     // Board Inputs (active-high after pin polarity conditioning at board top)
     input  wire [8:0]          i_btn_raw,
 
-    // Board Outputs
+    // Hardware PMU / DFS / Sparsity Telemetry Inputs
+    input  wire                i_accel_busy,
+    input  wire                i_dma_active,
+    input  wire                i_acc_out_hs,
+    input  wire [31:0]         i_acc_out_tdata,
+
+    // Board Outputs & Hardware DFS Turbo Request
     output wire [7:0]          o_pmod_led,
     output wire                o_led_ready,
     output wire                o_led_done,
-    output wire [31:0]         o_scratch
+    output wire [31:0]         o_scratch,
+    output wire                o_turbo_req
 );
 
     localparam [1:0] RESP_OKAY = 2'b00;
@@ -68,8 +80,22 @@ module soc_gpio_axil #(
     reg  [8:0]         r_btn_s1;
     reg  [8:0]         r_btn_s2;
 
+    // Hardware PMU: Glitch-Free DFS Turbo Controller + ReLU Sparsity Telemetry
+    reg  [1:0]         r_dfs_mode;
+    reg                r_turbo_req;
+    reg                r_obs_hs;
+    reg  [31:0]        r_obs_data;
+    reg                r_obs_hs2;
+    reg  [2:0]         r_obs_z_sum;
+    reg  [13:0]        r_zero_lanes;
+    reg  [13:0]        r_tot_lanes;
+    reg  [19:0]        r_turbo_cyc;
+
     wire               w_wr_commit;
     wire               w_ar_hs;
+    wire               w_pmu_clr;
+
+    assign w_pmu_clr   = w_wr_commit && (i_s_axil_awaddr[5:2] == 4'h4) && i_s_axil_wdata[2];
 
     wire w_unused_sink;
     assign w_unused_sink = (&i_s_axil_wstrb) ^ (^i_s_axil_awaddr[1:0]) ^ (^i_s_axil_araddr[1:0]);
@@ -89,12 +115,57 @@ module soc_gpio_axil #(
             r_led     <= 10'd0;
             r_timer   <= 32'd0;
             r_scratch <= 32'd0;
-            r_btn_s1  <= 9'd0;
-            r_btn_s2  <= 9'd0;
+            r_btn_s1     <= 9'd0;
+            r_btn_s2     <= 9'd0;
+            r_dfs_mode   <= 2'b00;
+            r_turbo_req  <= 1'b0;
+            r_obs_hs     <= 1'b0;
+            r_obs_data   <= 32'd0;
+            r_obs_hs2    <= 1'b0;
+            r_obs_z_sum  <= 3'd0;
+            r_zero_lanes <= 14'd0;
+            r_tot_lanes  <= 14'd0;
+            r_turbo_cyc  <= 20'd0;
         end else begin
             r_timer  <= r_timer + 32'd1;
             r_btn_s1 <= i_btn_raw;
             r_btn_s2 <= r_btn_s1;
+
+            // Registered 1-cycle DFS Turbo select (Auto on Accel/DMA/SW0, or SW override)
+            if (r_dfs_mode == 2'b01) begin
+                r_turbo_req <= 1'b1;
+            end else if (r_dfs_mode == 2'b10) begin
+                r_turbo_req <= 1'b0;
+            end else begin
+                r_turbo_req <= i_accel_busy || i_dma_active || r_btn_s2[4];
+            end
+
+            // 3-stage registered egress zero-lane observer (>300 MHz, 0 AXI-S load!)
+            r_obs_hs <= i_acc_out_hs;
+            if (i_acc_out_hs) begin
+                r_obs_data <= i_acc_out_tdata;
+            end
+            r_obs_hs2 <= r_obs_hs;
+            if (r_obs_hs) begin
+                r_obs_z_sum <= {2'd0, (r_obs_data[7:0]   == 8'd0)}
+                             + {2'd0, (r_obs_data[15:8]  == 8'd0)}
+                             + {2'd0, (r_obs_data[23:16] == 8'd0)}
+                             + {2'd0, (r_obs_data[31:24] == 8'd0)};
+            end
+
+            if (w_pmu_clr) begin
+                r_zero_lanes <= 14'd0;
+                r_tot_lanes  <= 14'd0;
+                r_turbo_cyc  <= 20'd0;
+            end else begin
+                if (r_obs_hs2) begin
+                    r_zero_lanes <= r_zero_lanes + {11'd0, r_obs_z_sum};
+                    r_tot_lanes  <= r_tot_lanes  + 14'd4;
+                end
+                if (r_turbo_req) begin
+                    r_turbo_cyc <= r_turbo_cyc + 20'd1;
+                end
+            end
 
             if (r_bvalid && i_s_axil_bready) begin
                 r_bvalid <= 1'b0;
@@ -102,8 +173,9 @@ module soc_gpio_axil #(
             if (w_wr_commit) begin
                 r_bvalid <= 1'b1;
                 case (i_s_axil_awaddr[5:2])
-                    4'h0: r_led     <= i_s_axil_wdata[9:0];
-                    4'h3: r_scratch <= i_s_axil_wdata;
+                    4'h0: r_led      <= i_s_axil_wdata[9:0];
+                    4'h3: r_scratch  <= i_s_axil_wdata;
+                    4'h4: r_dfs_mode <= i_s_axil_wdata[1:0];
                     default: ;
                 endcase
             end
@@ -117,6 +189,9 @@ module soc_gpio_axil #(
                     4'h1: r_rdata <= {23'd0, r_btn_s2};
                     4'h2: r_rdata <= r_timer;
                     4'h3: r_rdata <= r_scratch;
+                    4'h4: r_rdata <= {22'd0, i_accel_busy, r_turbo_req, 6'd0, r_dfs_mode};
+                    4'h5: r_rdata <= {2'd0, r_zero_lanes, 2'd0, r_tot_lanes};
+                    4'h6: r_rdata <= {12'd0, r_turbo_cyc};
                     default: r_rdata <= 32'd0;
                 endcase
             end
@@ -133,6 +208,7 @@ module soc_gpio_axil #(
     assign o_led_ready     = r_led[8];
     assign o_led_done      = r_led[9];
     assign o_scratch       = r_scratch;
+    assign o_turbo_req     = r_turbo_req;
 
 endmodule
 

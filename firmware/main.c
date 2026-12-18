@@ -29,6 +29,8 @@ static uint32_t g_dma_cyc      = 0;
 static uint32_t g_dma_acc_cyc  = 0;
 static uint32_t g_conv_acc_cyc = 0;
 static uint32_t g_conv_act_cyc = 0;
+static uint32_t g_sparsity_pct = 0;
+static uint32_t g_turbo_cyc    = 0;
 static uint32_t g_run_count    = 0;
 
 /* Golden 4x8x4 (TK=2, Bias+ReLU, M0=1, shift=0) Buffers in DTCM for DMA/PIO */
@@ -107,15 +109,39 @@ void soc_irq_handler(uint32_t irq_mask)
     }
 }
 
+/* Compact RV32I unsigned integer divide (0 DSPs, 0 libgcc overhead!) */
+static uint32_t u32_div(uint32_t n, uint32_t d)
+{
+    uint32_t q = 0u, r = 0u;
+    int32_t i;
+    if (d == 0u) return 0u;
+    for (i = 31; i >= 0; i--) {
+        r = (r << 1) | ((n >> (uint32_t)i) & 1u);
+        if (r >= d) {
+            r -= d;
+            q |= (1u << (uint32_t)i);
+        }
+    }
+    return q;
+}
+
 #ifndef SIM_MODE
 /* --------------------------------------------------------------------------
- * Timing Delay Helper (216.667 MHz PLLA SYS_TIMER -> 216,667 cycles = 1 ms)
+ * DFS-Aware Timing Delay & SPI Divider Helper (50 MHz Eco <-> 216.67 MHz Turbo)
  * -------------------------------------------------------------------------- */
-static void delay_cycles(uint32_t cyc)
+static void lcd_sync_spi_div(void)
 {
-    uint32_t start = SYS_TIMER;
-    while ((uint32_t)(SYS_TIMER - start) < cyc) {
-        /* busy wait */
+    while (SPI_STATUS(SPI0_BASE) & SPI_STAT_BUSY) {}
+    SPI_CLK_DIV(SPI0_BASE) = (PMU_CTRL & PMU_STAT_TURBO) ? 8u : 1u;
+}
+
+static void delay_ms(uint32_t ms)
+{
+    uint32_t per_ms = (PMU_CTRL & PMU_STAT_TURBO) ? 216667u : 50000u;
+    uint32_t i;
+    for (i = 0u; i < ms; i++) {
+        uint32_t start = SYS_TIMER;
+        while ((uint32_t)(SYS_TIMER - start) < per_ms) {}
     }
 }
 #endif
@@ -530,21 +556,21 @@ static void lcd_push_rgb565(uint16_t c)
 
 static void lcd_init(void)
 {
-    /* SPI0 @ 12.04 MHz (clk_div = 8 @ 216.667 MHz PLLA), Mode 0 */
-    SPI_CLK_DIV(SPI0_BASE) = 8u;
+    /* DFS-aware SPI0 clock (~12.0-12.5 MHz in both 50 MHz Eco & 216.67 MHz Turbo) */
+    lcd_sync_spi_div();
 
     /* Hardware reset pulse */
     SPI_CTRL(SPI0_BASE) = SPI_CTRL_CS_N; /* RST_n=0 */
-    delay_cycles(4333333u);              /* 20 ms @ 216.67 MHz */
+    delay_ms(20u);
     SPI_CTRL(SPI0_BASE) = SPI_CTRL_CS_N | SPI_CTRL_AUX_RST_N;
-    delay_cycles(26000000u);             /* 120 ms @ 216.67 MHz */
+    delay_ms(120u);
 
-    lcd_cmd(0x01u); delay_cycles(26000000u); /* SWRESET */
-    lcd_cmd(0x11u); delay_cycles(26000000u); /* SLPOUT */
-    lcd_cmd(0x21u);                          /* INVON (IPS) */
-    lcd_cmd(0x3Au); lcd_data(0x05u);         /* COLMOD = 16-bit RGB565 */
-    lcd_cmd(0x36u); lcd_data(0x78u);         /* MADCTL = Landscape BGR */
-    lcd_cmd(0x29u); delay_cycles(4333333u);  /* DISPON */
+    lcd_cmd(0x01u); delay_ms(120u);      /* SWRESET */
+    lcd_cmd(0x11u); delay_ms(120u);      /* SLPOUT */
+    lcd_cmd(0x21u);                      /* INVON (IPS) */
+    lcd_cmd(0x3Au); lcd_data(0x05u);     /* COLMOD = 16-bit RGB565 */
+    lcd_cmd(0x36u); lcd_data(0x78u);     /* MADCTL = Landscape BGR */
+    lcd_cmd(0x29u); delay_ms(20u);       /* DISPON */
 }
 
 /* Compact 5x7 Font for Uppercase A-Z, 0-9, and symbols */
@@ -664,6 +690,21 @@ static void fmt_hex(char *buf, uint32_t val, uint32_t digits)
     buf[digits] = '\0';
 }
 
+static void fmt_dec(char *buf, uint32_t val, uint32_t min_digits)
+{
+    char tmp[12];
+    uint32_t n = 0u, i;
+    do {
+        uint32_t q = u32_div(val, 10u);
+        uint32_t r = val - (q << 3) - (q << 1);
+        tmp[n++] = (char)('0' + r);
+        val = q;
+    } while (val != 0u && n < 10u);
+    while (n < min_digits) tmp[n++] = '0';
+    for (i = 0u; i < n; i++) buf[i] = tmp[n - 1u - i];
+    buf[n] = '\0';
+}
+
 static uint16_t rgb565_scale(uint8_t v, uint8_t ch)
 {
     /* Amplify INT8 feature map [0..127] to bright RGB565 tint */
@@ -718,50 +759,52 @@ static void lcd_render_page(uint8_t page)
     const uint16_t C_YEL  = 0xFFE0u;
     const uint16_t C_GRN  = 0x07E0u;
     const uint16_t C_RED  = 0xF800u;
-    char hex8[10];
+    char hex8[12];
     uint8_t all_ok = (g_pass_flags == 0x1Fu) ? 1u : 0u;
+    uint8_t turbo_now = (PMU_CTRL & PMU_STAT_TURBO) ? 1u : 0u;
 
+    lcd_sync_spi_div();
     lcd_fill_rect(0, 0, 160, 80, C_BG);
 
     if (page == 0u) {
         lcd_fill_rect(0, 0, 160, 12, all_ok ? C_HDRG : C_RED);
-        lcd_draw_str(2, 2, all_ok ? "TURBO RV32I PASS P1/4" : "TURBO RV32I FAIL P1/4", C_WHT, all_ok ? C_HDRG : C_RED);
-        lcd_draw_str(2, 16, "CLK:216.7M PLL 6.9GOPS", C_CYN, C_BG);
+        lcd_draw_str(2, 2, all_ok ? "TURBO 216.7M PASS P1/4" : "TURBO 216.7M FAIL P1/4", C_WHT, all_ok ? C_HDRG : C_RED);
+        lcd_draw_str(2, 15, turbo_now ? "DFS:216.7M TURBO LOCK" : "DFS:50M<->216.7M AUTO", C_CYN, C_BG);
+        lcd_draw_str(2, 26, "6.93GOPS 24.7 GOPS/W", C_GRN, C_BG);
+        lcd_draw_str(2, 37, "CNN:0.019MS 52K FPS!", C_YEL, C_BG);
 
-        lcd_draw_str(2, 27, "PIO CYC:", C_YEL, C_BG);
-        fmt_hex(hex8, g_pio_tot_cyc, 4); lcd_draw_str(52, 27, hex8, C_WHT, C_BG);
-        lcd_draw_str(82, 27, "DMA:", C_GRN, C_BG);
-        fmt_hex(hex8, g_dma_cyc, 4);     lcd_draw_str(108, 27, hex8, C_GRN, C_BG);
+        lcd_draw_str(2, 48, "SPARSITY:", C_CYN, C_BG);
+        fmt_dec(hex8, g_sparsity_pct, 2); lcd_draw_str(56, 48, hex8, C_GRN, C_BG);
+        lcd_draw_str(70, 48, "% ZERO-SKP", C_GRN, C_BG);
 
-        lcd_draw_str(2, 38, "CNN CYC:", C_CYN, C_BG);
-        fmt_hex(hex8, g_conv_acc_cyc, 4); lcd_draw_str(52, 38, hex8, C_WHT, C_BG);
-        lcd_draw_str(82, 38, "ACT:", C_YEL, C_BG);
-        fmt_hex(hex8, g_conv_act_cyc, 4); lcd_draw_str(108, 38, hex8, C_YEL, C_BG);
+        lcd_draw_str(2, 59, "IRQ0:", C_YEL, C_BG);
+        fmt_dec(hex8, g_accel_irq_cnt, 2); lcd_draw_str(32, 59, hex8, C_WHT, C_BG);
+        lcd_draw_str(50, 59, "IRQ1:", C_YEL, C_BG);
+        fmt_dec(hex8, g_spi0_irq_cnt, 2);  lcd_draw_str(80, 59, hex8, C_WHT, C_BG);
+        lcd_draw_str(102, 59, "R#", C_CYN, C_BG);
+        fmt_dec(hex8, g_run_count, 2);     lcd_draw_str(116, 59, hex8, C_WHT, C_BG);
 
-        lcd_draw_str(2, 49, "IRQ0 CNT:", C_GRN, C_BG);
-        fmt_hex(hex8, g_accel_irq_cnt, 2); lcd_draw_str(58, 49, hex8, C_WHT, C_BG);
-        lcd_draw_str(82, 49, "RUN#", C_CYN, C_BG);
-        fmt_hex(hex8, g_run_count, 2);     lcd_draw_str(108, 49, hex8, C_WHT, C_BG);
-
-        lcd_draw_str(2, 60, "TESTS:TRAP PIO DMA SPI", C_GRN, C_BG);
-        lcd_draw_str(2, 71, "BTN0-3:PAGE  S2:RERUN", C_YEL, C_BG);
+        lcd_draw_str(2, 70, "BTN0-3:PG S2:RUN SW0:T", C_YEL, C_BG);
     } else if (page == 1u) {
+        uint32_t spdup = (g_dma_cyc > 0u) ? u32_div(g_pio_tot_cyc, g_dma_cyc) : 0u;
         lcd_fill_rect(0, 0, 160, 12, all_ok ? C_HDRG : C_RED);
-        lcd_draw_str(2, 2, "GEMM 4X8X4 PIO+DMA P2/4", C_WHT, all_ok ? C_HDRG : C_RED);
+        lcd_draw_str(2, 2, "PIO VS DMA RACE  P2/4", C_WHT, all_ok ? C_HDRG : C_RED);
         for (uint8_t r = 0; r < 4u; r++) {
-            uint8_t y = (uint8_t)(16u + r * 11u);
+            uint8_t y = (uint8_t)(15u + r * 10u);
             char lbl[4] = { 'R', (char)('0' + r), ':', '\0' };
             lcd_draw_str(2, y, lbl, C_CYN, C_BG);
             fmt_hex(hex8, g_gemm_out_dma[r], 8);
             lcd_draw_str(22, y, hex8, C_WHT, C_BG);
             uint8_t ok = (g_gemm_out_dma[r] == g_gemm_exp[r] && g_gemm_out_pio[r] == g_gemm_exp[r]);
-            lcd_draw_str(80, y, ok ? "OK" : "ER", ok ? C_GRN : C_RED, C_BG);
+            lcd_draw_str(76, y, ok ? "[OK]" : "[ER]", ok ? C_GRN : C_RED, C_BG);
         }
-        lcd_draw_str(2, 61, "PIO:", C_YEL, C_BG);
-        fmt_hex(hex8, g_pio_acc_cyc, 4); lcd_draw_str(26, 61, hex8, C_WHT, C_BG);
-        lcd_draw_str(62, 61, "DMA:", C_GRN, C_BG);
-        fmt_hex(hex8, g_dma_acc_cyc, 4); lcd_draw_str(86, 61, hex8, C_GRN, C_BG);
-        lcd_draw_str(2, 71, "STG2 PIO + STG3 DMA OK", C_CYN, C_BG);
+        lcd_draw_str(2, 57, "PIO:", C_YEL, C_BG);
+        fmt_dec(hex8, g_pio_tot_cyc, 1); lcd_draw_str(26, 57, hex8, C_WHT, C_BG);
+        lcd_draw_str(72, 57, "DMA:", C_GRN, C_BG);
+        fmt_dec(hex8, g_dma_cyc, 1);     lcd_draw_str(96, 57, hex8, C_GRN, C_BG);
+        lcd_draw_str(2, 69, "DMA SPEEDUP:", C_CYN, C_BG);
+        fmt_dec(hex8, spdup, 1);         lcd_draw_str(76, 69, hex8, C_GRN, C_BG);
+        lcd_draw_str(92, 69, "X FASTER!", C_GRN, C_BG);
     } else if (page == 2u) {
         lcd_fill_rect(0, 0, 160, 12, C_HDRB);
         lcd_draw_str(2, 2, "P3/4 DMA CNN: IN -> EDG", C_WHT, C_HDRB);
@@ -789,12 +832,19 @@ static void lcd_render_page(uint8_t page)
 static void run_all_workloads(void)
 {
     uint32_t flags = 0;
+    uint32_t sp_raw, z_cnt, t_cnt;
+    PMU_CTRL = PMU_DFS_AUTO | PMU_CTRL_CLR_CNT;
     if (test_default_slave_trap()) flags |= (1u << 0);
     if (run_gemm_pio_irq())        flags |= (1u << 1);
     if (run_gemm_dma() && run_multitile_dma()) flags |= (1u << 2);
     if (test_spi_peripherals())    flags |= (1u << 3);
     if (run_conv32_dma())          flags |= (1u << 4);
-    g_pass_flags = flags;
+    sp_raw         = SPARSITY_CNT;
+    z_cnt          = sp_raw >> 16;
+    t_cnt          = sp_raw & 0xFFFFu;
+    g_sparsity_pct = (t_cnt > 0u) ? u32_div((z_cnt << 6) + (z_cnt << 5) + (z_cnt << 2), t_cnt) : 0u;
+    g_turbo_cyc    = TURBO_CYC_CNT;
+    g_pass_flags   = flags;
     g_run_count++;
 }
 
@@ -805,7 +855,8 @@ int main(void)
 
 #ifdef SIM_MODE
     /* Write detailed pass signature + metrics for ModelSim tb_soc_full.sv */
-    if (g_pass_flags == 0x1Fu && g_dma_cyc < g_pio_tot_cyc) {
+    if (g_pass_flags == 0x1Fu && g_dma_cyc < g_pio_tot_cyc &&
+        g_sparsity_pct > 0u && g_turbo_cyc > 0u) {
         GPIO_LED     = 0x030Du; /* ready=1, done=1, PASS=1, CONV=1, LCD_RDY=1 */
         GPIO_SCRATCH = 0xCAFE0001u;
     } else {
@@ -814,7 +865,7 @@ int main(void)
     }
     while (1) {}
 #else
-    uint8_t cur_page = 0u;
+    uint8_t cur_page  = 0u;
     uint32_t prev_btn = 0u;
     uint32_t last_hb  = SYS_TIMER;
     uint8_t hb_bit    = 0u;
@@ -825,6 +876,7 @@ int main(void)
     while (1) {
         uint32_t btn = GPIO_BTN;
         uint32_t rising = btn & ~prev_btn;
+        uint32_t sw0_chg = (btn ^ prev_btn) & (1u << 4);
         prev_btn = btn;
 
         uint8_t redraw = 0u;
@@ -836,13 +888,17 @@ int main(void)
             /* Dock S2: Live re-run all Stage 2 + Stage 3 workloads! */
             run_all_workloads();
             redraw = 1u;
+        } else if (sw0_chg && cur_page == 0u) {
+            /* PMOD SW0 toggles Force 216.67 MHz Turbo <-> Auto DFS live! */
+            redraw = 1u;
         }
 
         if (redraw) {
             lcd_render_page(cur_page);
         }
 
-        if ((uint32_t)(SYS_TIMER - last_hb) >= 72222222u) {
+        uint32_t hb_period = (PMU_CTRL & PMU_STAT_TURBO) ? 72222222u : 16666667u;
+        if ((uint32_t)(SYS_TIMER - last_hb) >= hb_period) {
             last_hb = SYS_TIMER;
             hb_bit ^= 1u;
         }
@@ -852,7 +908,7 @@ int main(void)
                       | (1u << 2) /* CONV_DONE */
                       | (1u << 3) /* LCD_RDY */
                       | (((uint32_t)cur_page & 0x3u) << 4)
-                      | ((g_run_count & 0x1u) << 6)
+                      | (((PMU_CTRL & PMU_STAT_TURBO) ? 1u : 0u) << 6) /* LED6 = Live Turbo 216.7M! */
                       | ((uint32_t)hb_bit << 7)
                       | (1u << 8) /* Dock READY */
                       | (all_ok << 9); /* Dock DONE */

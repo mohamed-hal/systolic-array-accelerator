@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE GOWIN_POWER_ANALYSIS_CONFIG>
+<Config>
+    <Version>1.0</Version>
+    <TempGrade>COMMERCIAL</TempGrade>
+    <Process>TYPICAL</Process>
+    <AmbientTemp>25</AmbientTemp>
+    <VCC>0.9</VCC>
+    <VCCX>3.3</VCCX>
+    <HeatSink>None</HeatSink>
+    <AirFlow>0</AirFlow>
+    <DefaultConfig>
+        <DefaultIoToggleRate>0.50</DefaultIoToggleRate>
+        <DefaultRmToggleRate>0.85</DefaultRmToggleRate>
+    </DefaultConfig>
+    <GlobalEnable value="100">
+        <Clock name="w_clk_soc" value="23"/>
+        <Clock name="w_clk_dp" value="0"/>
+    </GlobalEnable>
+    <GlobalBsram clock_enable="7" read_probability="6" write_probability="2">
+        <BSRam name="u_soc/gen_turbo_cpu.u_cpu/r_rf_r_rf_0_0_s" clock_a_enable="5" clock_b_enable="12" port_a_write="5" port_b_read="12" type="6"/>
+        <BSRam name="u_soc/gen_turbo_cpu.u_cpu/gowin_add_SDPB_r_rf_r_rf_0_0_s" clock_a_enable="5" clock_b_enable="12" port_a_write="5" port_b_read="12" type="6"/>
+        <BSRam name="u_soc/u_accel/u_accum/gen_deep_bsram_rd.gen_lane_bram[0].r_lane_mem_gen_deep_bsram_rd.gen_lane_bram[0].r_lane_mem_0_0_s" clock_a_enable="0" clock_b_enable="0" port_a_write="0" port_b_read="0" type="6"/>
+        <BSRam name="u_soc/u_accel/u_accum/gen_deep_bsram_rd.gen_lane_bram[0].r_lane_mem_gen_deep_bsram_rd.gen_lane_bram[0].r_lane_mem_0_1_s" clock_a_enable="0" clock_b_enable="0" port_a_write="0" port_b_read="0" type="6"/>
+        <BSRam name="u_soc/u_accel/u_accum/gen_deep_bsram_rd.gen_lane_bram[0].r_lane_mem_gen_deep_bsram_rd.gen_lane_bram[0].r_lane_mem_0_2_s" clock_a_enable="0" clock_b_enable="0" port_a_write="0" port_b_read="0" type="6"/>
+        <BSRam name="u_soc/u_accel/u_accum/gen_deep_bsram_rd.gen_lane_bram[0].r_lane_mem_gen_deep_bsram_rd.gen_lane_bram[0].r_lane_mem_0_3_s" clock_a_enable="0" clock_b_enable="0" port_a_write="0" port_b_read="0" type="6"/>
+        <BSRam name="u_soc/u_accel/u_accum/gowin_add_SDPB_gen_deep_bsram_rd.gen_lane_bram[0].r_lane_mem_gen_deep_bsram_rd.gen_lane_bram[0].r_lane_mem_0_0_s" clock_a_enable="0" clock_b_enable="0" port_a_write="0" port_b_read="0" type="6"/>
+        <BSRam name="u_soc/u_accel/u_accum/gowin_add_SDPB_gen_deep_bsram_rd.gen_lane_bram[0].r_lane_mem_gen_deep_bsram_rd.gen_lane_bram[0].r_lane_mem_0_1_s" clock_a_enable="0" clock_b_enable="0" port_a_write="0" port_b_read="0" type="6"/>
+        <BSRam name="u_soc/u_accel/u_accum/gowin_add_SDPB_gen_deep_bsram_rd.gen_lane_bram[0].r_lane_mem_gen_deep_bsram_rd.gen_lane_bram[0].r_lane_mem_0_2_s" clock_a_enable="0" clock_b_enable="0" port_a_write="0" port_b_read="0" type="6"/>
+        <BSRam name="u_soc/u_accel/u_accum/gowin_add_SDPB_gen_deep_bsram_rd.gen_lane_bram[0].r_lane_mem_gen_deep_bsram_rd.gen_lane_bram[0].r_lane_mem_0_3_s" clock_a_enable="0" clock_b_enable="0" port_a_write="0" port_b_read="0" type="6"/>
+        <BSRam name="u_soc/u_bram/r_mem_b0_r_mem_b0_0_0_s" clock_a_enable="7" clock_b_enable="0" port_a_read="6" port_a_write="1" port_b_read="0" port_b_write="0" type="5"/>
+        <BSRam name="u_soc/u_bram/r_mem_b0_r_mem_b0_0_1_s" clock_a_enable="7" clock_b_enable="0" port_a_read="6" port_a_write="1" port_b_read="0" port_b_write="0" type="5"/>
+        <BSRam name="u_soc/u_bram/r_mem_b0_r_mem_b0_0_2_s" clock_a_enable="7" clock_b_enable="0" port_a_read="6" port_a_write="1" port_b_read="0" port_b_write="0" type="5"/>
+        <BSRam name="u_soc/u_bram/r_mem_b0_r_mem_b0_0_3_s" clock_a_enable="7" clock_b_enable="0" port_a_read="6" port_a_write="1" port_b_read="0" port_b_write="0" type="5"/>
+        <BSRam name="u_soc/u_bram/r_mem_b1_r_mem_b1_0_0_s" clock_a_enable="7" clock_b_enable="0" port_a_read="6" port_a_write="1" port_b_read="0" port_b_write="0" type="5"/>
+        <BSRam name="u_soc/u_bram/r_mem_b1_r_mem_b1_0_1_s" clock_a_enable="7" clock_b_enable="0" port_a_read="6" port_a_write="1" port_b_read="0" port_b_write="0" type="5"/>
+        <BSRam name="u_soc/u_bram/r_mem_b1_r_mem_b1_0_2_s" clock_a_enable="7" clock_b_enable="0" port_a_read="6" port_a_write="1" port_b_read="0" port_b_write="0" type="5"/>
+        <BSRam name="u_soc/u_bram/r_mem_b1_r_mem_b1_0_3_s" clock_a_enable="7" clock_b_enable="0" port_a_read="6" port_a_write="1" port_b_read="0" port_b_write="0" type="5"/>
+        <BSRam name="u_soc/u_bram/r_mem_b2_r_mem_b2_0_0_s" clock_a_enable="7" clock_b_enable="0" port_a_read="6" port_a_write="1" port_b_read="0" port_b_write="0" type="5"/>
+        <BSRam name="u_soc/u_bram/r_mem_b2_r_mem_b2_0_1_s" clock_a_enable="7" clock_b_enable="0" port_a_read="6" port_a_write="1" port_b_read="0" port_b_write="0" type="5"/>
+        <BSRam name="u_soc/u_bram/r_mem_b2_r_mem_b2_0_2_s" clock_a_enable="7" clock_b_enable="0" port_a_read="6" port_a_write="1" port_b_read="0" port_b_write="0" type="5"/>
+        <BSRam name="u_soc/u_bram/r_mem_b2_r_mem_b2_0_3_s" clock_a_enable="7" clock_b_enable="0" port_a_read="6" port_a_write="1" port_b_read="0" port_b_write="0" type="5"/>
+        <BSRam name="u_soc/u_bram/r_mem_b3_r_mem_b3_0_0_s" clock_a_enable="7" clock_b_enable="0" port_a_read="6" port_a_write="1" port_b_read="0" port_b_write="0" type="5"/>
+        <BSRam name="u_soc/u_bram/r_mem_b3_r_mem_b3_0_1_s" clock_a_enable="7" clock_b_enable="0" port_a_read="6" port_a_write="1" port_b_read="0" port_b_write="0" type="5"/>
+        <BSRam name="u_soc/u_bram/r_mem_b3_r_mem_b3_0_2_s" clock_a_enable="7" clock_b_enable="0" port_a_read="6" port_a_write="1" port_b_read="0" port_b_write="0" type="5"/>
+        <BSRam name="u_soc/u_bram/r_mem_b3_r_mem_b3_0_3_s" clock_a_enable="7" clock_b_enable="0" port_a_read="6" port_a_write="1" port_b_read="0" port_b_write="0" type="5"/>
+    </GlobalBsram>
+</Config>

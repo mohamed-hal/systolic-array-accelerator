@@ -51,6 +51,7 @@ module tang_primer_25k_soc_top #(
 
     wire        w_clk_soc;
     wire        w_pll_lock;
+    wire        w_turbo_req;
     wire        w_arst_n;
     wire [8:0]  w_btn_active_hi;
     wire [7:0]  w_pmod_led_hi;
@@ -64,15 +65,17 @@ module tang_primer_25k_soc_top #(
     wire        w_spi1_dc_unused;
     wire        w_spi1_rst_n_unused;
 
-    // On-chip GW5A PLLA: 50 MHz crystal -> clean 50%-duty high-speed SoC clock
+    // On-chip GW5A PLLA + Glitch-Free DCS: 50 MHz Eco <-> 216.667 MHz Turbo DFS!
     soc_pll_gw5a #(
         .IDIV_SEL  (PLL_IDIV_SEL),
         .MDIV_SEL  (PLL_MDIV_SEL),
-        .ODIV0_SEL (PLL_ODIV0_SEL)
+        .ODIV0_SEL (PLL_ODIV0_SEL),
+        .ODIV1_SEL (26)
     ) u_pll (
-        .i_clk_50m  (i_clk),
-        .o_clk_soc  (w_clk_soc),
-        .o_pll_lock (w_pll_lock)
+        .i_clk_50m   (i_clk),
+        .i_turbo_req (w_turbo_req),
+        .o_clk_soc   (w_clk_soc),
+        .o_pll_lock  (w_pll_lock)
     );
 
     // Dock S1 is active-high push-button; hold SoC in reset until PLLA locks
@@ -111,7 +114,8 @@ module tang_primer_25k_soc_top #(
         .o_led_done       (o_led_done),
 
         .o_cpu_trap       (w_cpu_trap),
-        .o_gpio_scratch   (w_scratch_unused)
+        .o_gpio_scratch   (w_scratch_unused),
+        .o_turbo_req      (w_turbo_req)
     );
 
     wire w_unused_sink;

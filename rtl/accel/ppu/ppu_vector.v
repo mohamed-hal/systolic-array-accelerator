@@ -72,6 +72,8 @@ assign o_valid_out = r_valid_pipe[PPU_LAT-1];
 assign o_tlast_out = r_valid_pipe[PPU_LAT-1] && r_tlast_pipe[PPU_LAT-1];
 
 // Shared PPU_LAT-stage valid and tlast pipeline advancing on i_datapath_en
+wire w_s1_busy = (PIPE_DEEP != 0) ? (i_valid_in || (|r_valid_pipe[1:0])) : 1'b1;
+
 always @(posedge i_clk) begin
     if (!i_rst_n || i_soft_rst) begin
         r_valid_pipe <= {PPU_LAT{1'b0}};
@@ -94,6 +96,8 @@ generate
             .i_rst_n       (i_rst_n),
             .i_soft_rst    (i_soft_rst),
             .i_datapath_en (i_datapath_en),
+            .i_valid_in    (i_valid_in),
+            .i_s1_busy     (w_s1_busy),
             .i_act_mode    (i_act_mode),
             .i_din         ($signed(i_din_vec[ch*ACC_W +: ACC_W])),
             .i_quant_m0    (i_quant_m0),

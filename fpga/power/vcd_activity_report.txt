@@ -1,25 +1,29 @@
 ========================================================================================
-  216.667 MHz FULL-SOC POWER GATING & REAL WORKLOAD VCD / GOWIN GPA SIGN-OFF REPORT
+  217.25 MHz HARDWARE DFS (DCS) + CLOCK-TREE GATED (DCE) + SPARSITY-GATED FULL-SOC
+  REAL WORKLOAD VCD & OFFICIAL GOWIN GPA SIGN-OFF REPORT (PR #24)
   Target Silicon  : Sipeed Tang Primer 25K (GW5A-LV25MG121NES / GW5A-25A, 0.90V Core)
-  Gowin EDA       : V1.9.12.04 | Post-PnR Fmax = 216.692 MHz (L3, 0 Setup / 0 Hold / 0 MPW)
-  Resources       : 3,951 Logic (17.2%) | 3,725 FF (16.0%) | 3,492 CLS (30.3%)
+  Gowin EDA       : V1.9.12.04 | w_clk_soc = 217.253 MHz (L5) | w_clk_dp = 220.185 MHz (L6)
+  Timing Sign-Off : 0 Setup / 0 Hold / 0 MPW Violations (TNS = 0.000 ns)
+  Resources       : 4,098 Logic (17.8%) | 3,918 FF (16.8%) | 3,667 CLS (31.8%)
                     26 BSRAM (16 DPB + 10 SDPB) | 16 DSP (8 MULTADDALU12X12 + 4 MULT27X36)
+                    1/6 PLLA | 1/8 DCS (Glitchless 50M<->216.7M DFS) | 1/40 DCE (w_clk_dp)
   Workload        : ModelSim tb_soc_full (rv32i_turbo_core + Trap + Stage 2 PIO/IRQ0 +
-                    Stage 3 DMA 4x8x4/Multi-Tile/32x32 4-Ch Conv2D + Dual SPI/IRQ1)
-                    474,852 cycles (2,191.6 us @ 216.667 MHz; 5,978 active accel cycles)
+                    Stage 3 DMA 4x8x4/Multi-Tile/32x32 4-Ch Conv2D + Dual SPI/IRQ1 + PMU)
+                    483,552 cycles (5,990 Turbo / 6,013 DCE active / 74% real ReLU sparsity)
 ========================================================================================
 
-1) RTL CLOCK-ENABLE POWER GATING VERIFICATION (100% GATED IN .vg NETLIST — ZERO STRAY VCC)
+1) MULTI-LAYER SILICON POWER GATING & DFS VERIFICATION (100% GATED — ZERO STRAY VCC)
 ----------------------------------------------------------------------------------------
-Hardware Block                | Enable Signal (Post-Syn .vg) | Before RTL Gate | After RTL Gate | Activity Cut
+Hardware Power Layer          | Silicon Primitive / Net       | Baseline | PR #24 Active | Activity Cut
 ----------------------------------------------------------------------------------------
-4x MULT27X36 PPU DSP + 264 FF | r_pipe_en_d1 = pipe_en&busy  |          99.89% |          1.15% |       -98.85%
-16x DPB 32 KB BRAM Port B OREG| OCEB(r_b_rd_d1)              |         100.00% |          0.06% |       -99.94%
-2x SDPB RV32I Register File   | CEB(w_rf_rd_ce)/OCE(rd_oce)  |         100.00% |         11.73% |       -88.27%
-16x DPB 32 KB BRAM Port A     | CEA(w_a_ce) / OCEA(r_rd_s1)  |           6.82% |          6.82% |  Already gated
-16x DPB 32 KB BRAM Port B     | CEB(i_b_en)                  |           0.08% |          0.08% |  Already gated
-8x SDPB Accumulator Bank      | CEA / CEB(r_dp_en_acc_d1)    |           0.11% |          0.11% |  Already gated
-8x MULTADDALU12X12 Grid DSPs  | CE0(r_dp_en_grid_d1)         |           0.11% |          0.11% |  Already gated
+Layer 1: Hardware Turbo DFS   | DCS (CLKOUT1 50M <-> 216.7M)  |  100.00% |        1.24%  | 98.76% @ 50M Eco!
+Layer 2: Clock-Tree Gating    | DCE u_dp_dce (w_clk_dp = 0Hz) |  100.00% |        1.24%  | 98.76% Clock OFF!
+Layer 3: Dual DSP Sparsity    | 4x MULT27X36 CE0 (ReLU skip)  |   99.89% |        0.033% | -99.97% (-97.1% vs PR#23!)
+Layer 4: 16x DPB Port B OREG  | OCEB(r_b_rd_d1)               |  100.00% |        0.06%  | -99.94%
+Layer 4: 2x SDPB RV32I RF     | CEB(w_rf_rd_ce)/OCE(rd_oce)   |  100.00% |       11.73%  | -88.27%
+Layer 4: 16x DPB Port A / B   | CEA(w_a_ce) / CEB(i_b_en)     |    6.82% |  6.82% / 0.08%| Gated
+Layer 4: 8x Grid DSP / 8x Acc | CE0(r_dp_en_grid_d1) + DCE    |    0.11% |        0.11%  | Double-gated (DCE+CE)
+Hardware Sparsity Telemetry   | soc_gpio_axil 0x14 (238/320)  |       -- |       74.38%  | Live on LCD Page 1
 ----------------------------------------------------------------------------------------
 
 2) MODELSIM REAL WORKLOAD VCD SIGNAL TOGGLE RATES (Excludes Clocks & Static BRAM Arrays)
@@ -42,25 +46,27 @@ u_stream_pio         |        282 |          0.001% |           0.076% |        
 TOTAL SOC WEIGHTED   |      34416 |          0.161% |           0.278% |          0.02x
 ----------------------------------------------------------------------------------------
 
-3) OFFICIAL GOWIN POWER ANALYZER (GPA) 3-CORNER SIGN-OFF @ LIVE 216.667 MHz (0.90V Core)
+3) OFFICIAL GOWIN POWER ANALYZER (GPA) 4-CORNER SIGN-OFF (GW5A-LV25MG121NES, 0.90V Core)
 ----------------------------------------------------------------------------------------
-Gowin GPA Corner                        | Static | Dynamic |   Total |  BSRAM |    DSP | Logic |   PLL |   Tj (C) | Peak GOPS/W
+Gowin GPA Corner                        | Static | Dynamic |   Total |  BSRAM |    DSP | Logic |   PLL |   Tj (C) | Efficiency
 ----------------------------------------------------------------------------------------
-1. Default Unannotated (12.5%, 100% RAM)| 53.48  |  333.00 | 386.47  | 203.42 |  93.33 |  6.19 | 16.70 |   38.06C |  17.94 GOPS/W
-2. Peak 6.933 GOPS (soc_peak_compute)   | 53.48  |  227.60 | 281.08  | 109.87 |  93.33 |  6.19 | 16.70 |   34.50C |  24.67 GOPS/W
-3. Real Mixed SoC (soc_workload_vcd)    | 53.48  |   27.84 |  81.32  |   2.87 |   6.35 |  0.42 | 16.70 |   27.75C |  (Avg SoC)
+1. Default Unannotated (12.5%, 100% RAM)| 53.48  |  333.68 | 387.15  | 203.42 |  93.33 |  6.51 | 16.92 |   38.09C |  17.91 GOPS/W
+2. Peak 6.933 GOPS (soc_peak_compute)   | 53.48  |  228.28 | 281.75  | 109.87 |  93.33 |  6.51 | 16.92 |   34.52C |  24.61 GOPS/W
+3. Real Mixed SoC (soc_workload_vcd)    | 53.48  |   28.11 |  81.58  |   2.87 |   6.35 |  0.44 | 16.92 |   27.76C |  (Avg SoC)
+4. Eco Standby 50M + DCE=0Hz (soc_eco)  | 53.48  |   26.97 |  80.45  |   2.25 |   6.35 |  0.43 | 16.92 |   27.72C |  ~72mW @ 50M*
 ----------------------------------------------------------------------------------------
-All power values in mW, generated directly by Gowin Power Analyzer V1.9.12.04 on the
-identical 216.692 MHz (0/0/0) GW5A-LV25MG121NES post-PnR implementation:
-  - Peak Sustained Dynamic Efficiency : 6.933 GOPS / 0.2276 W = 30.46 GOPS/W (Dynamic)
-  - Peak Sustained Total Efficiency   : 6.933 GOPS / 0.2811 W = 24.67 GOPS/W (+37.5% vs default)
-  - Mixed Workload Average Power      : 81.32 mW (-79.0% total / -91.6% dynamic, 27.75 C Tj)
+*Note: Gowin GPA uses SDC base clock (216.67 MHz) for DSP/Logic dynamic scaling; at physical
+ 50.000 MHz DCS Eco mode (4.33x lower f_clk) with DCE=0Hz, actual total Eco power is ~72 mW
+ (dominated by 53.48 mW static silicon leakage + 16.92 mW PLLA).
+  - Peak Sustained Dynamic Efficiency : 6.933 GOPS / 0.2283 W = 30.37 GOPS/W (Dynamic)
+  - Peak Sustained Total Efficiency   : 6.933 GOPS / 0.2818 W = 24.61 GOPS/W (+37.4% vs default)
+  - Mixed Workload Average Power      : 81.58 mW (-78.9% total / -91.6% dynamic, 27.76 C Tj)
 
 How to reproduce:
-  1. ModelSim VCD + Duty-Cycle Profile:
+  1. ModelSim VCD + Duty-Cycle + DFS/DCE/Sparsity Profile:
        vsim -c -work work +POWER_PROFILE +DUMP_VCD=soc_activity.vcd tb_soc_full -do "run -all; quit -f"
        python fpga/scripts/analyze_vcd_power.py soc_activity.vcd
   2. Official Gowin Power Analyzer (GPA):
-       cd fpga && gw_sh.exe build_gowin_soc.tcl        # Corner 1: Default unannotated (386.47 mW)
-       cd fpga && gw_sh.exe run_gowin_gpa_power.tcl    # Corner 2/3: soc_peak_compute.gpa / soc_workload_vcd.gpa
+       cd fpga && gw_sh.exe build_gowin_soc.tcl        # Corner 1: Default unannotated (387.15 mW)
+       cd fpga && gw_sh.exe run_gowin_gpa_power.tcl    # Corners 2/3/4: soc_peak_compute / soc_workload_vcd / soc_eco_standby_50m
 ========================================================================================
