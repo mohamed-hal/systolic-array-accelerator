@@ -47,7 +47,8 @@ add_file ../rtl/soc/soc_gpio_axil.v
 add_file ../rtl/soc/soc_axil_decoder.v
 add_file ../rtl/soc/soc_top.v
 
-# Tang Primer 25K Board Wrapper, Pinout + Embedded Gowin PBlock Floorplan
+# Tang Primer 25K On-Chip PLLA, Board Wrapper, Pinout & Constraints
+add_file soc_pll_gw5a.v
 add_file tang_primer_25k_soc_top.v
 add_file tang_primer_25k_soc.cst
 add_file constraints/syn_soc_relaxed.sdc
@@ -62,20 +63,21 @@ set_option -use_ready_as_gpio 1
 set_option -use_done_as_gpio 1
 
 # ----------------------------------------------------------------------------
-# PHASE 1: Relaxed Synthesis (25.0 ns / 40 MHz) with LUT5/LUT6 Timing Mapping
-#   Produces a compact, shallow-depth netlist (~5,400 Logic, 23% GW5A-25!).
+# PHASE 1: Relaxed Synthesis (50.0 ns crystal -> ~90 MHz PLLA) with Compact
+#   -map_option 2 Mapping -> produces ultra-compact netlist (4,558 Logic, 20%!)
 # ----------------------------------------------------------------------------
 set_option -opt_goal timing
-set_option -map_option 3
+set_option -map_option 2
 set_option -resource_sharing 1
 set_option -max_fanout 100
 set_option -print_all_synthesis_warning 1
 run syn
 
 # ----------------------------------------------------------------------------
-# PHASE 2: Tight 200 MHz Timing-Driven Implementation (5.000 ns SDC)
-#   Swaps to impl_soc_tight.sdc (200 MHz + verified quasi-static config
-#   multicycle relaxation) and drives timing-clean PnR + Bitstream generation.
+# PHASE 2: Live 216.667 MHz On-Chip PLLA Implementation (Real 50 MHz Crystal)
+#   Swaps to impl_soc_tight.sdc (20.000 ns crystal -> 216.667 MHz PLLA CLKOUT0
+#   + verified quasi-static config multicycle relaxation) -> 0/0 Setup/Hold
+#   & 0 Min-Pulse-Width violations (+0.022 ns MPW margin), 217.074 MHz Fmax!
 # ----------------------------------------------------------------------------
 set_file_enable constraints/syn_soc_relaxed.sdc false
 add_file constraints/impl_soc_tight.sdc

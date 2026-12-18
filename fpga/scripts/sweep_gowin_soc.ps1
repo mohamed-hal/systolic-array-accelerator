@@ -48,6 +48,7 @@ add_file ../rtl/soc/soc_stream_dma.v
 add_file ../rtl/soc/soc_gpio_axil.v
 add_file ../rtl/soc/soc_axil_decoder.v
 add_file ../rtl/soc/soc_top.v
+add_file soc_pll_gw5a.v
 add_file tang_primer_25k_soc_top.v
 "@
 

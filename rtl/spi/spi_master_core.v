@@ -75,6 +75,7 @@ reg               r_cpha;
 reg  [1:0]        r_sample_delay;
 reg  [DIV_W-1:0]  r_eff_div;
 reg  [DIV_W-1:0]  r_div_cnt;
+reg               r_div_tick;
 reg  [EDGE_W-1:0] r_edge_cnt;
 reg               r_first_edge_skip;
 
@@ -103,7 +104,7 @@ assign w_sample_rising  = (r_cpol == r_cpha);
 assign w_next_is_rising = ~o_spi_sclk;
 assign w_is_sample_edge = w_sample_rising ? w_next_is_rising : ~w_next_is_rising;
 assign w_is_drive_edge  = ~w_is_sample_edge;
-assign w_tick           = (r_div_cnt == DIV_ZERO);
+assign w_tick           = r_div_tick;
 
 // ------------------------------------------------------------------------
 // Combinational & Sequential always Blocks
@@ -117,6 +118,7 @@ always @(posedge i_clk) begin
         r_sample_delay    <= 2'd0;
         r_eff_div         <= DIV_ONE;
         r_div_cnt         <= DIV_ZERO;
+        r_div_tick        <= 1'b0;
         r_edge_cnt        <= EDGE_ZERO;
         r_first_edge_skip <= 1'b0;
         r_tx_shreg        <= {SPI_W{1'b0}};
@@ -159,6 +161,7 @@ always @(posedge i_clk) begin
                     r_sample_delay    <= i_sample_delay;
                     r_eff_div         <= w_eff_div_in;
                     r_div_cnt         <= w_eff_div_in;
+                    r_div_tick        <= 1'b0;
                     r_edge_cnt        <= EDGE_ZERO;
                     r_first_edge_skip <= i_cpha;
                     // Pre-drive MSB onto MOSI before leading SCLK edge (R11.3)
@@ -176,6 +179,7 @@ always @(posedge i_clk) begin
             ST_TRANSFER : begin
                 if (w_tick) begin
                     r_div_cnt  <= r_eff_div;
+                    r_div_tick <= 1'b0;
                     o_spi_sclk <= ~o_spi_sclk;
 
                     if (w_is_sample_edge) begin
@@ -217,7 +221,8 @@ always @(posedge i_clk) begin
                         r_edge_cnt <= r_edge_cnt + EDGE_ONE;
                     end
                 end else begin
-                    r_div_cnt <= r_div_cnt - DIV_ONE;
+                    r_div_cnt  <= r_div_cnt - DIV_ONE;
+                    r_div_tick <= (r_div_cnt == DIV_ONE);
                 end
             end
 

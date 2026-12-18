@@ -18,10 +18,13 @@
 `default_nettype none
 
 module tang_primer_25k_soc_top #(
-    parameter INIT_FILE_B0 = "../firmware/fw_b0.hex",
-    parameter INIT_FILE_B1 = "../firmware/fw_b1.hex",
-    parameter INIT_FILE_B2 = "../firmware/fw_b2.hex",
-    parameter INIT_FILE_B3 = "../firmware/fw_b3.hex"
+    parameter         INIT_FILE_B0  = "../firmware/fw_b0.hex",
+    parameter         INIT_FILE_B1  = "../firmware/fw_b1.hex",
+    parameter         INIT_FILE_B2  = "../firmware/fw_b2.hex",
+    parameter         INIT_FILE_B3  = "../firmware/fw_b3.hex",
+    parameter integer PLL_IDIV_SEL  = 1,
+    parameter integer PLL_MDIV_SEL  = 26,
+    parameter integer PLL_ODIV0_SEL = 6
 ) (
     input  wire       i_clk,
     input  wire       i_btn_rst,
@@ -46,6 +49,8 @@ module tang_primer_25k_soc_top #(
     output wire       o_lcd_rst_n
 );
 
+    wire        w_clk_soc;
+    wire        w_pll_lock;
     wire        w_arst_n;
     wire [8:0]  w_btn_active_hi;
     wire [7:0]  w_pmod_led_hi;
@@ -59,8 +64,19 @@ module tang_primer_25k_soc_top #(
     wire        w_spi1_dc_unused;
     wire        w_spi1_rst_n_unused;
 
-    // Dock S1 is active-high push-button -> invert to active-low async reset
-    assign w_arst_n        = ~i_btn_rst;
+    // On-chip GW5A PLLA: 50 MHz crystal -> clean 50%-duty high-speed SoC clock
+    soc_pll_gw5a #(
+        .IDIV_SEL  (PLL_IDIV_SEL),
+        .MDIV_SEL  (PLL_MDIV_SEL),
+        .ODIV0_SEL (PLL_ODIV0_SEL)
+    ) u_pll (
+        .i_clk_50m  (i_clk),
+        .o_clk_soc  (w_clk_soc),
+        .o_pll_lock (w_pll_lock)
+    );
+
+    // Dock S1 is active-high push-button; hold SoC in reset until PLLA locks
+    assign w_arst_n        = (~i_btn_rst) & w_pll_lock;
     assign w_btn_active_hi = {i_btn_rerun, ~i_pmod_alt_n, ~i_pmod_btn_n};
 
     // PMOD-LEDx8 is active-low; show CPU trap on LED[1] if ever triggered
@@ -72,7 +88,7 @@ module tang_primer_25k_soc_top #(
         .INIT_FILE_B2 (INIT_FILE_B2),
         .INIT_FILE_B3 (INIT_FILE_B3)
     ) u_soc (
-        .i_clk            (i_clk),
+        .i_clk            (w_clk_soc),
         .i_arst_n         (w_arst_n),
 
         .o_spi0_sclk      (o_lcd_sclk),

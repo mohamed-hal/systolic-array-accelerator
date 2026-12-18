@@ -102,7 +102,12 @@ generate
     end
 endgenerate
 
-// Optional mid-stage pipeline register (PIPE_DEEP=1 cuts shifter+OR off adder)
+// Optional mid-stage pipeline registers:
+//   - PIPE_DEEP=0: legacy single-cycle shift + add + clamp
+//   - PIPE_DEEP=1: 3-stage fused pipeline (Stage 2a coarse 8:1 shift + 4x10b OVF
+//     -> Stage 2b fine 4:1 shift + 10-bit sum -> Stage 2c 3-bit range & clamp).
+//     Fuses {w_shift_low, w_round_bit} into ONE shifter on {i_mul_in, 1'b0},
+//     deleting the 32:1 round_bit mux (~160 LUTs saved!) and hitting >330 MHz!
 generate
     if (PIPE_DEEP == 0) begin : gen_s2_comb
         wire w_pre_ovf        = |(w_sign_diff & w_ovf_mask);
@@ -110,58 +115,87 @@ generate
         assign w_s2_shift_low = w_shift_low;
         assign w_s2_round_bit = w_round_bit;
         assign w_s2_pre_ovf   = w_pre_ovf;
+
+        // 4) Narrow 10-bit signed sum: X[9:0] + out_zp + round_bit
+        assign w_x_ext   = $signed({w_s2_sign, w_s2_sign, w_s2_shift_low});
+        assign w_zp_ext  = $signed({i_out_zp[DATA_W-1], i_out_zp[DATA_W-1], i_out_zp});
+        assign w_rnd_ext = $signed({{(SUM_W-1){1'b0}}, w_s2_round_bit});
+        assign w_sum_ext = w_x_ext + w_zp_ext + w_rnd_ext;
+
+        // 5) Fast 3-bit range check on sum[9:7] and final INT8 clamp
+        assign w_sum_all_zero = ~(|w_sum_ext[SUM_W-1:DATA_W-1]);
+        assign w_sum_all_one  = &w_sum_ext[SUM_W-1:DATA_W-1];
+        assign w_sum_in_range = w_sum_all_zero | w_sum_all_one;
+
+        assign w_clamp_neg = w_s2_pre_ovf ? w_s2_sign : w_sum_ext[SUM_W-1];
+        assign w_dout_next = (!w_s2_pre_ovf && w_sum_in_range)
+                           ? w_sum_ext[DATA_W-1:0]
+                           : (w_clamp_neg ? MIN_BITS : MAX_BITS);
     end else begin : gen_s2_reg
-        // Split 5-bit barrel shift into Stage 2a coarse (4*shift[4:2], 8:1 mux)
-        // and Stage 2b fine (shift[1:0], 4:1 mux = 1 LUT4) -> >240 MHz!
-        wire [SH_IN_W-1:0]  w_sh_coarse = i_mul_in[SH_IN_W-1:0] >> {i_quant_shift[SHIFT_W-1:2], 2'b00};
+        // Fused {shift_low, round_bit} vector: ({i_mul_in, 1'b0} >> s)[DATA_W:0]
+        // yields round_bit at bit 0 (0 when s==0, i_mul_in[s-1] when s>=1)
+        // and shift_low at bits [DATA_W:1] using ONE coarse+fine shifter!
+        wire [SH_IN_W:0]    w_v_ext     = {i_mul_in[SH_IN_W-1:0], 1'b0};
+        wire [SH_IN_W:0]    w_sh_coarse = w_v_ext >> {i_quant_shift[SHIFT_W-1:2], 2'b00};
         wire [OVF_BITS-1:0] w_ovf_bits  = w_sign_diff & w_ovf_mask;
         wire [39:0]         w_ovf_pad   = {{(40 - OVF_BITS){1'b0}}, w_ovf_bits};
 
         /* verilator lint_off UNUSED */
-        wire w_unused_legacy_sh = &{1'b0, w_shift_low};
+        wire w_unused_legacy = &{1'b0, w_shift_low, w_round_bit};
         /* verilator lint_on UNUSED */
 
-        reg              r_s2_sign;
-        reg [DATA_W+2:0] r_s2_shift_mid;
-        reg              r_s2_round_bit;
-        reg [3:0]        r_s2_pre_ovf_grp;
+        // Stage 2a registers (after coarse 8:1 mux & 4x10b OVF OR)
+        reg              r_s2a_sign;
+        reg [DATA_W+3:0] r_s2a_mid;
+        reg [3:0]        r_s2a_pre_ovf_grp;
 
         always @(posedge i_clk) begin
             if (i_datapath_en) begin
-                r_s2_sign           <= w_sign;
-                r_s2_shift_mid      <= w_sh_coarse[DATA_W+2:0];
-                r_s2_round_bit      <= w_round_bit;
-                r_s2_pre_ovf_grp[0] <= |w_ovf_pad[9:0];
-                r_s2_pre_ovf_grp[1] <= |w_ovf_pad[19:10];
-                r_s2_pre_ovf_grp[2] <= |w_ovf_pad[29:20];
-                r_s2_pre_ovf_grp[3] <= |w_ovf_pad[39:30];
+                r_s2a_sign           <= w_sign;
+                r_s2a_mid            <= w_sh_coarse[DATA_W+3:0];
+                r_s2a_pre_ovf_grp[0] <= |w_ovf_pad[9:0];
+                r_s2a_pre_ovf_grp[1] <= |w_ovf_pad[19:10];
+                r_s2a_pre_ovf_grp[2] <= |w_ovf_pad[29:20];
+                r_s2a_pre_ovf_grp[3] <= |w_ovf_pad[39:30];
             end
         end
 
-        wire [DATA_W+2:0] w_sh_fine = r_s2_shift_mid >> i_quant_shift[1:0];
+        // Stage 2b: fine 4:1 mux (1 LUT4) + 10-bit signed adder -> registered
+        wire [DATA_W+3:0] w_sh_fine = r_s2a_mid >> i_quant_shift[1:0];
 
-        assign w_s2_sign      = r_s2_sign;
-        assign w_s2_shift_low = w_sh_fine[DATA_W-1:0];
-        assign w_s2_round_bit = r_s2_round_bit;
-        assign w_s2_pre_ovf   = |r_s2_pre_ovf_grp;
+        assign w_s2_sign      = r_s2a_sign;
+        assign w_s2_shift_low = w_sh_fine[DATA_W:1];
+        assign w_s2_round_bit = w_sh_fine[0];
+        assign w_s2_pre_ovf   = |r_s2a_pre_ovf_grp;
+
+        assign w_x_ext   = $signed({w_s2_sign, w_s2_sign, w_s2_shift_low});
+        assign w_zp_ext  = $signed({i_out_zp[DATA_W-1], i_out_zp[DATA_W-1], i_out_zp});
+        assign w_rnd_ext = $signed({{(SUM_W-1){1'b0}}, w_s2_round_bit});
+        assign w_sum_ext = w_x_ext + w_zp_ext + w_rnd_ext;
+
+        reg signed [SUM_W-1:0] r_s2b_sum;
+        reg                    r_s2b_sign;
+        reg                    r_s2b_pre_ovf;
+
+        always @(posedge i_clk) begin
+            if (i_datapath_en) begin
+                r_s2b_sum     <= w_sum_ext;
+                r_s2b_sign    <= w_s2_sign;
+                r_s2b_pre_ovf <= w_s2_pre_ovf;
+            end
+        end
+
+        // Stage 2c: pure 1-LUT 3-bit range check & INT8 saturation clamp
+        assign w_sum_all_zero = ~(|r_s2b_sum[SUM_W-1:DATA_W-1]);
+        assign w_sum_all_one  = &r_s2b_sum[SUM_W-1:DATA_W-1];
+        assign w_sum_in_range = w_sum_all_zero | w_sum_all_one;
+
+        assign w_clamp_neg = r_s2b_pre_ovf ? r_s2b_sign : r_s2b_sum[SUM_W-1];
+        assign w_dout_next = (!r_s2b_pre_ovf && w_sum_in_range)
+                           ? r_s2b_sum[DATA_W-1:0]
+                           : (w_clamp_neg ? MIN_BITS : MAX_BITS);
     end
 endgenerate
-
-// 4) Narrow 10-bit signed sum: X[9:0] + out_zp + round_bit (range [-384, +383])
-assign w_x_ext   = $signed({w_s2_sign, w_s2_sign, w_s2_shift_low});
-assign w_zp_ext  = $signed({i_out_zp[DATA_W-1], i_out_zp[DATA_W-1], i_out_zp});
-assign w_rnd_ext = $signed({{(SUM_W-1){1'b0}}, w_s2_round_bit});
-assign w_sum_ext = w_x_ext + w_zp_ext + w_rnd_ext;
-
-// 5) Fast 3-bit range check on sum[9:7] and final INT8 clamp
-assign w_sum_all_zero = ~(|w_sum_ext[SUM_W-1:DATA_W-1]);
-assign w_sum_all_one  = &w_sum_ext[SUM_W-1:DATA_W-1];
-assign w_sum_in_range = w_sum_all_zero | w_sum_all_one;
-
-assign w_clamp_neg = w_s2_pre_ovf ? w_s2_sign : w_sum_ext[SUM_W-1];
-assign w_dout_next = (!w_s2_pre_ovf && w_sum_in_range)
-                   ? w_sum_ext[DATA_W-1:0]
-                   : (w_clamp_neg ? MIN_BITS : MAX_BITS);
 
 // Output register gated by i_datapath_en (non-reset in PIPE_DEEP mode;
 // qualified by ppu_vector o_valid_out which clears synchronously on reset/soft_rst)

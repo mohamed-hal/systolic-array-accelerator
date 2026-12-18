@@ -4,11 +4,12 @@
 ![CPU](https://img.shields.io/badge/CPU-RV32I%20Turbo%20241.9MHz%20(Open--Source)-purple)
 ![FPGA](https://img.shields.io/badge/FPGA-Tang%20Primer%2025K%20(GW5A--LV25)-orange)
 ![Sim](https://img.shields.io/badge/ModelSim-15%2F15%20PASS%20(Stage%201%E2%80%933)-brightgreen)
-![Timing](https://img.shields.io/badge/Full%20SoC%20Fmax-200.03%20MHz%20(0%20Violations)-brightgreen)
-![Peak](https://img.shields.io/badge/Peak%20INT8-6.40%20GOPS%20%40%20200MHz-success)
+![Timing](https://img.shields.io/badge/Full%20SoC%20Fmax-217.07%20MHz%20Live%20PLLA%20(0%20Violations)-brightgreen)
+![Area](https://img.shields.io/badge/Logic%20Area-4%2C558%20(19.8%25%20GW5A--25)-blue)
+![Peak](https://img.shields.io/badge/Peak%20INT8-6.93%20GOPS%20%40%20216.7MHz-success)
 ![Track](https://img.shields.io/badge/IEEE%20CASS-Track%208-blueviolet)
 
-A complete, 100% open-source **200 MHz RISC-V AI Accelerator SoC** built around a deep-pipelined, weight-stationary **N × N systolic-array INT8 AI accelerator** (`N = 4` live on silicon using **8 cascaded dual-MAC `MULTADDALU12X12` DSPs + 4 `MULT27X36` PPU DSPs** with all internal `IREG + PREG + OREG` registers enabled, `N = 8` verified in simulation), dual **AXI4-Lite SPI Master IPs** (Modes 0–3), a **Stage-2 Stream PIO Bridge**, a **Stage-3 LUT-Only Descriptor Stream DMA**, and our custom **241.9 MHz open-source `rv32i_turbo_core` RV32I CPU** (100% binary- & IRQ-compatible with `picorv32_axi`, which remains selectable via `USE_TURBO_CPU = 0` — zero encrypted vendor soft cores), built by Team **Spec2Signoff** for the **IEEE CASS Student Design Competition — Track 8 (AI-Driven Hardware)**.
+A complete, 100% open-source **216.67 MHz Live On-Chip PLLA RISC-V AI Accelerator SoC** (reaching **`99.0%` of the `218.8 MHz` `GW5A-LV25MG121NES` silicon pulse-width limit** while occupying only **`19.8%` Logic / `4,558` LUT+ALU!**) built around a deep-pipelined, weight-stationary **N × N systolic-array INT8 AI accelerator** (`N = 4` live on silicon using **8 cascaded dual-MAC `MULTADDALU12X12` DSPs + 4 `MULT27X36` PPU DSPs** with all internal `IREG + PREG + OREG` registers enabled, `N = 8` verified in simulation), dual **AXI4-Lite SPI Master IPs** (Modes 0–3), a **Stage-2 Stream PIO Bridge**, a **Stage-3 LUT-Only Descriptor Stream DMA**, an on-chip **`PLLA`** (`50 MHz × 26 / 6 = 216.667 MHz`, `f_VCO = 1300 MHz`), and our custom **241.9 MHz open-source `rv32i_turbo_core` RV32I CPU** (100% binary- & IRQ-compatible with `picorv32_axi`, selectable via `USE_TURBO_CPU = 0` — zero encrypted vendor soft cores), built by Team **Spec2Signoff** for the **IEEE CASS Student Design Competition — Track 8 (AI-Driven Hardware)**.
 
 Both custom IPs are synthesized, placed-and-routed, and **verified live on hardware** on a **Sipeed Tang Primer 25K (`GW5A-LV25MG121NES`)** board executing bit-exact `4×8×4` GEMM verification and real-time `32×32` 4-channel `3×3` CNN convolution (`36,864 MACs` in `0.08 ms`, **76% live measured array utilization**) rendered onto a `0.96"` ST7735S IPS LCD through our own SPI Master IP.
 
@@ -29,7 +30,7 @@ Both custom IPs are synthesized, placed-and-routed, and **verified live on hardw
 | **Lossless Stall** | Unified `datapath_en = pipe_en && advance`; `pipe_en` never leaves `control_fsm` / `axi_stream_master_if` |
 | **Pipeline Latency** | skew + grid + deskew = `2N−1` · + accum = `2N` · + PPU = `2N+2` active cycles (first `tvalid` at `2N+3`) |
 | **SPI Master IP** | Standalone AXI4-Lite SPI Master (`M13–M16`), full-duplex Modes 0–3, depth-8 TX/RX FIFOs, auto-feed — drives the ST7735S LCD at **12.5 MHz** on board |
-| **Silicon Target** | Sipeed **Tang Primer 25K (`GW5A-LV25MG121NES`)** — **Full RISC-V SoC: `200.031 MHz` Fmax**, **`0/0` Violations @ `200 MHz` (`2` Logic Levels Max!)**, **`24%` Logic (`5,391`)**, **`19%` FF (`4,229`)**, **`26/56` BSRAM (`OREG`)**, **`16/28` DSP** (`6.40 GOPS` INT8) |
+| **Silicon Target** | Sipeed **Tang Primer 25K (`GW5A-LV25MG121NES`)** — **Live `PLLA` Full SoC: `216.667 MHz` (`217.074 MHz` Fmax)**, **`0` Setup / `0` Hold / `0` MPW Violations (`+0.022 ns` MPW margin!)**, **`20%` Logic (`4,558`)**, **`19.1%` FF (`4,451`)**, **`26/56` BSRAM (`OREG`)**, **`16/28` DSP**, **`1/6` PLLA** (`6.93 GOPS` INT8, **`17.74 GOPS/W`**) |
 
 ### Deliverables by Stage
 
@@ -37,8 +38,8 @@ Both custom IPs are synthesized, placed-and-routed, and **verified live on hardw
 |---|---|---|
 | **Stage 1** | 16 RTL modules (`M1–M16`), bit-exact Python golden model (`model/golden_model.py`), ModelSim unit + SPI + top regressions (`N=4` & `N=8`, 0 lint warnings) | ✅ **Done** |
 | **Stage 1.5** | Gowin synthesis → P&R (0 violations) → bitstream → **live 4-page interactive hardware prototype** on Tang Primer 25K (GEMM scoreboard + 32×32 4-ch Conv2D + 3 PMODs) | ✅ **Done (Hardware Verified)** |
-| **Stage 2** | **Open-Source `241.9 MHz` RV32I Turbo SoC** (`rv32i_turbo_core` + optional `picorv32_axi`, 32 KB TDP `OREG` ITCM/DTCM, 1-to-8 AXI4-Lite decoder with full forward+reverse register slices, R15 SLVERR trap, E3/R13/R14 Stream PIO, Dual SPI Master, R16 Level IRQs, GPIO + C Firmware) | ✅ **Done (`200.031 MHz` Post-PnR)** |
-| **Stage 3** | **LUT-Only Descriptor Stream DMA (`0x4003_0000`, 0 DSPs)** on 2-cycle `OREG` DTCM Port B streaming Weights/Biases + Activations + Output Drain at line rate alongside compiled RV32I C firmware | ✅ **Done (ModelSim + `200 MHz` Gowin Verified)** |
+| **Stage 2** | **Open-Source `241.9 MHz` RV32I Turbo SoC + On-Chip `216.67 MHz` `PLLA`** (`rv32i_turbo_core` + optional `picorv32_axi`, 32 KB TDP `OREG` ITCM/DTCM, 1-to-8 AXI4-Lite decoder with full forward+reverse register slices, R15 SLVERR trap, E3/R13/R14 Stream PIO, Dual SPI Master, R16 Level IRQs, GPIO + C Firmware) | ✅ **Done (`217.074 MHz` Post-PnR, `19.8%` Logic)** |
+| **Stage 3** | **LUT-Only Descriptor Stream DMA (`0x4003_0000`, 0 DSPs)** with 100% registered Port B & local output capture streaming Weights/Biases + Activations + Output Drain at line rate alongside compiled RV32I C firmware | ✅ **Done (ModelSim + Live `216.67 MHz` Gowin Verified)** |
 
 ---
 
@@ -92,7 +93,7 @@ Depth-3 skid FIFO with registered `pipe_en <= (next_occ <= 1)`, where FIFO pop i
 - **241.9 MHz Open-Source `rv32i_turbo_core` RV32I CPU (`rtl/soc/rv32i_turbo_core.v`):** Benchmarked 4 open-source RV32I CPUs on `GW5A-LV25MG121NES` (`darkriscv` `84.8 MHz`, `SERV` `132–156 MHz`, `PicoRV32` ceiling `164.6 MHz`), then engineered a drop-in binary- & IRQ-compatible RV32I CPU featuring an **`OREG` `SDPB` BSRAM Register File**, **zero-pre-mux 16-bit split-carry adder/subtractor**, **4b/1b iterative shifter**, **explicit bit-by-bit one-hot FSM**, and **100% registered AXI4-Lite I/O** reaching **`241.875 MHz` (`0/0` violations @ `4.2 ns`)**! (`picorv32_axi` remains selectable via `USE_TURBO_CPU = 0`.)
 - **3-Stage `OREG` BSRAM Accumulator + `r_dp_en_d1` Pipeline Cut (`accum_bank.v`, `control_fsm.v`, `systolic_accelerator_top.v`, `accel_reg_file.v`, `axi_stream_master_if.v`):** Adds 3-cycle lookahead (`r_meta_pipe[META_DEPTH-4]`) to infer `SDPB` BSRAMs with internal `OREG` + pre-registered `first_k`/bias buffer (`0` LUTs before 32b adder), decouples `u_ppu` & `u_axis_master` onto `r_pipe_en_d1`, isolates `u_grid`/`u_accum` onto registered `r_dp_en_d1`, converts `control_fsm` to explicit one-hot transitions with pre-registered countdown flags, and cuts `o_reg_wr_err` off `CTRL`/`PPU_CFG`/`QUANT_CFG` writes — pushing standalone `systolic_accelerator_top` to **`209.594 MHz` (`0/0` violations, 2 Logic Levels)**!
 - **Full `OREG` 32 KB TCM + Full Forward/Reverse AXI4-Lite Register Slice + Balanced 2-Stage Reset Tree (`soc_bram_axil.v`, `soc_stream_dma.v`, `soc_stream_pio.v`, `soc_axil_decoder.v`, `soc_rst_sync.v`):** Enables hardware `DPB` `OREG` (`339.8 MHz`) on both CPU Port A and DMA Port B, adds registered forward AW/W/AR + reverse B/R slices in `soc_axil_decoder`, registers local write commit in `soc_stream_pio` & `soc_stream_dma`, decouples DMA `TREADY`/`CEB` from accelerator FIFOs, and builds a 2-level fanout-bounded reset tree.
-- **SPI Status Glitch Fix & Non-Reset Storage (`rtl/spi/axi_lite_spi_master.v`, `spi_fifo.v`, `bias_collector.v`):** Fixed a 1-cycle false-idle window on `SPI_STATUS[6]` (`busy`) during auto-feed launch and stripped `i_rst_n` from valid-guarded FIFO/bias RAMREG CE pins.
+- **On-Chip `PLLA` Live `216.67 MHz` Clocking + Compact `-map_option 2` Flow (`fpga/soc_pll_gw5a.v`, `PPU_Stage2.v`, `accum_bank.v`, `soc_stream_dma.v`, `spi_master_core.v`):** Instantiates a parameterized `GW5A` `PLLA` (`50 MHz × 26 / 6 = 216.667 MHz`, `f_VCO = 1300 MHz`, `f_PFD = 50 MHz`) that overcomes the `~204 MHz` external `IBUF` pulse-width ceiling and achieves `99.0%` of the chip's absolute `218.8 MHz` MPW wall (`+0.022 ns` positive MPW margin); fuses `{shift_low, round_bit}` into ONE coarse+fine shifter on `{i_mul_in, 1'b0}` inside 3-stage `PPU_Stage2` (deleting the 32:1 round-bit mux, saving ~160 LUTs); aligns `accum_bank` output capture onto pure registered `i_pipe_en` (eliminating PRIMARY clock promotion); registers all 4 DMA Port B outputs + `r_o_tready` + SPI `r_div_tick`; and closes **`217.074 MHz` (`0/0/0` Setup/Hold/MPW)** at just **`4,558` Logic (`19.8%`, `−15.5%` smaller than `200 MHz` PR #19 and `−44.3%` smaller than PR #18!)**.
 
 ---
 
@@ -181,7 +182,7 @@ Recommended `clk_div` @ 50 MHz: **`124`** (200 kHz, SD init) · **`4`** (5 MHz, 
 
 ## 5. Verification & Sign-Off Status
 
-All **34 RTL/FPGA/SoC Verilog files** pass `vlog -lint` with **0 errors and 0 warnings**, and all **15 ModelSim simulation runs** (`11` unit/SPI suites + `tb_systolic_top` for `N=4` & `N=8` + `tb_stage15_rom_demo` + **`tb_soc_full` Full Open-Source 200 MHz RV32I Turbo Stage 2/3 SoC**) pass with **0 mismatches**:
+All **35 RTL/FPGA/SoC Verilog files** pass `vlog -lint` with **0 errors and 0 warnings**, and all **15 ModelSim simulation runs** (`11` unit/SPI suites + `tb_systolic_top` for `N=4` & `N=8` + `tb_stage15_rom_demo` + **`tb_soc_full` Full Open-Source `216.67 MHz` Live PLLA RV32I Turbo Stage 2/3 SoC**) pass with **0 mismatches**:
 
 | Suite | Scope | Result |
 |---|---|---|
@@ -190,17 +191,17 @@ All **34 RTL/FPGA/SoC Verilog files** pass `vlog -lint` with **0 errors and 0 wa
 | `tb_systolic_top` (`T1–T7`, `N=4`) | Full top-level: `TK=1/4`, `TM×TP`, zero-padding, random backpressure, R17.1 `soft_rst`, saturation/ties/ReLU/LeakyReLU, back-to-back layers | ✅ **PASS (0 mismatches)** |
 | `tb_systolic_top` (`T1–T7`, `N=8`) | Parameterized 64-bit `8×8` top-level without touching RTL | ✅ **PASS (0 mismatches)** |
 | `tb_stage15_rom_demo` | End-to-end Stage 1.5 Tang Primer 25K top-level (GEMM scoreboard + 32×32 Conv2D + LCD SPI + button page switching) | ✅ **PASS** |
-| **`tb_soc_full` (Stage 2 + 3)** | **Full 200 MHz Open-Source RV32I Turbo SoC executing compiled C firmware:** R15 trap (`0xDEAD_BEEF`), Stage 2 PIO + real `irq[0]` ISR (`0x8000_0020`), Stage 3 LUT-only DMA (single + multi-tile + 4-ch Conv2D), Dual SPI + `irq[1]` ISR, 0 CPU traps | ✅ **PASS (450,356 cyc, 0 errors)** |
+| **`tb_soc_full` (Stage 2 + 3)** | **Full `216.67 MHz` Open-Source RV32I Turbo SoC executing compiled C firmware:** R15 trap (`0xDEAD_BEEF`), Stage 2 PIO + real `irq[0]` ISR (`0x8000_0020`), Stage 3 LUT-only DMA (single + multi-tile + 4-ch Conv2D), Dual SPI + `irq[1]` ISR, 0 CPU traps | ✅ **PASS (450,414 cyc, 0 errors)** |
 
 | Gate | Topic | Owner | Status |
 |---|---|---|---|
-| 0 | Lint clean (`vlog -lint` / `verilator --lint-only -Wall`), 0 warnings | RTL Owners | ✅ **PASS (34/34)** |
+| 0 | Lint clean (`vlog -lint` / `verilator --lint-only -Wall`), 0 warnings | RTL Owners | ✅ **PASS (35/35)** |
 | 1 | 100% bit-exact: Unit (`U1–U8`), SPI (`S1–S4`), Top (`T1–T7`), Full SoC (`tb_soc_full`) | M9, M10 | ✅ **PASS (15/15)** |
 | 2 | Protocol checkers (`chk_common.svh`: ARM IHI0051 AXIS stability, `tlast`, latency) | M9, M10 | ✅ **PASS** |
 | 3 | `N = 4` and `N = 8` without modifying RTL | M10 | ✅ **PASS** |
 | 4 | Zero-bubble K-tiling + live utilization counter (`76%` measured on hardware Conv2D) | M3, M10 | ✅ **PASS** |
 | 5 | Clean repository & sign-off | Team | ✅ **PASS** |
-| 6 | Gowin synthesis/P&R (`0/0` violations @ **`200.000 MHz`**) + **Stage 1.5 & Stage 2/3 SoC Bitstreams (`200.031 MHz` Full-SoC Fmax, `24%` Logic, `19%` FF, `6.40 GOPS` INT8)** | M1 / Team | ✅ **PASS (Verified on Silicon)** |
+| 6 | Gowin synthesis/P&R (`0` Setup / `0` Hold / `0` MPW violations @ **Live `216.667 MHz` `PLLA`**) + **Stage 1.5 & Stage 2/3 SoC Bitstreams (`217.074 MHz` Full-SoC Fmax, `19.8%` Logic, `19.1%` FF, `6.93 GOPS` INT8, `17.74 GOPS/W`)** | M1 / Team | ✅ **PASS (Verified on Silicon)** |
 
 ---
 
@@ -226,12 +227,12 @@ powershell -ExecutionPolicy Bypass -File firmware/build_fw.ps1
 
 ### 6.3 Build & Flash Tang Primer 25K Bitstreams (Gowin EDA `V1.9.12+`)
 
-**Option A — Full Open-Source 200 MHz RISC-V SoC (Stage 2 + Stage 3 DMA, Deep-Pipelined DSP + Backend Swept, Recommended):**
+**Option A — Full Open-Source Live `216.67 MHz` (`PLLA`) Compact RISC-V SoC (Stage 2 + Stage 3 DMA, Recommended):**
 ```powershell
 cd fpga
 gw_sh.exe build_gowin_soc.tcl
-# Split Syn(25ns -opt_goal timing -map_option 3) -> Impl(5.00ns / 200 MHz -place_option 2 -route_option 1)
-# Output bitstream: fpga/impl/pnr/tang_primer_25k_soc.fs (200.031 MHz Post-PnR, 0/0 Violations!)
+# Split Syn(50ns crystal -opt_goal timing -map_option 2) -> Impl(20ns crystal -> 216.667 MHz PLLA)
+# Output bitstream: fpga/impl/pnr/tang_primer_25k_soc.fs (217.074 MHz Fmax, 0/0/0 Violations, 19.8% Logic!)
 ```
 Or run the automated Gowin sweep & VCD switching-activity power scripts:
 ```powershell
@@ -272,20 +273,20 @@ We integrated the 100% open-source **PicoRV32 (`picorv32_axi`, ISC License)** RV
 
 **Locked CPU & IRQ Contract:** `PROGADDR_RESET = 0x8000_0000`, `PROGADDR_IRQ = 0x8000_0020`, `ENABLE_IRQ = 1`, `LATCHED_IRQ = 0` (pure level-sensitive), `COMPRESSED_ISA = 0`, `BARREL_SHIFTER = 1`, `ENABLE_MUL = 0`, `ENABLE_DIV = 0` (**0 DSPs**). Level-only IRQs per Rule R16: `irq[0] = done_irq`, `irq[1] = spi0_irq`, `irq[31:2] = 0`.
 
-### Full Stage 2 + Stage 3 SoC Post-PnR Results — 4-Stage Optimization Progression (Gowin EDA `V1.9.12.04`, `GW5A-LV25MG121NES`)
+### Full Stage 2 + Stage 3 SoC Post-PnR Results — 5-Stage Optimization Progression (Gowin EDA `V1.9.12.04`, `GW5A-LV25MG121NES`)
 
-Combining **Dual-MAC Cascaded `MULTADDALU12X12` DSPs (`IREG+PREG+OREG`)**, **6-Stage `MULT27X36` PPU (`AREG+BREG+PREG+OREG`)**, **`OREG` `DPB`/`SDPB` BSRAMs (`339.8 MHz`)**, our custom **`241.9 MHz` `rv32i_turbo_core` RV32I CPU**, **Full Forward+Reverse AXI4-Lite Register Slices**, and our **7-Point Gowin V1.9.12 Backend Sweep** (`Split Syn 25ns / Impl 5.0ns`, `-opt_goal timing`, `-map_option 3`, `-place_option 2`, `-route_option 1`, `-route_maxfan 20`, `-clock_route_order 1`, PBlock A/B):
+Combining **On-Chip `PLLA` (`50 MHz × 26 / 6 = 216.667 MHz`)**, **Dual-MAC Cascaded `MULTADDALU12X12` DSPs (`IREG+PREG+OREG`)**, **Fused 1-Shifter 7-Stage `MULT27X36` PPU**, **`OREG` `DPB`/`SDPB` BSRAMs (`339.8 MHz`)**, our custom **`241.9 MHz` `rv32i_turbo_core` RV32I CPU**, **100% Registered DMA Port B + Forward/Reverse AXI4-Lite Slices**, and **Split-Constraint `-map_option 2` Compact Flow**:
 
-| Metric | Stage A: Baseline (`20 ns`) | Stage B: Backend (PR #17) | Stage C: PicoRV32 Opt (PR #18) | Stage D: **200 MHz Turbo SoC (PR #19)** | Total Gain (A → D) |
-|---|---|---|---|---|---|
-| **Full-SoC Actual Fmax** | `80.515 MHz` | `95.430 MHz` | `114.706 MHz` | **`200.031 MHz`** *(CPU `241.9 MHz`, Accel `209.6 MHz`)* | **`+148.4%` (`2.48×`!)** |
-| **Timing Violations (Setup / Hold)** | `0 / 0` @ `50 MHz` | `0 / 0` @ `95.2 MHz` | `0 / 0` @ `114.3 MHz` | **`0 / 0` @ `200.000 MHz` (`TNS = 0.000 ns`, 2 Lvl Max)** | **`4.00×` over 50 MHz spec** |
-| **Peak INT8 Throughput** | `2.58 GOPS` | `3.05 GOPS` | `3.67 GOPS` | **`6.40 GOPS`** *(Standalone Accel: `6.71 GOPS`)* | **`+148%` GOPS** |
-| **Logic (LUT4 + ALU)** | `7,087 (31%)` | `8,092 (35%)` | `8,179 (36%)` | **`5,391 / 23,040 (24%)`** | **`−23.9%` vs A (`−34.1%` vs C!)** |
-| **Registers (FF / Latches)** | `4,462 (19%)` | `6,622 (29%)` | `6,615 (29%)` | **`4,229 / 23,280 (19%, 0 Latches)`** | **`−36.1%` vs C!** |
-| **BSRAM (`18 Kb`)** | `26 / 56 (47%)` | `18 / 56 (33%)` | `18 / 56 (33%)` | **`26 / 56 (47%)`** *(all `OREG` pipelined)* | **All `>330 MHz` silicon** |
-| **DSP Macros (`MULT18` eq.)** | `16 / 28 (58%)` | `16 / 28 (58%)` | `12 / 28 (43%)` | **`16 / 28 (58%)`** *(8 Dual-MAC `MULTADDALU12X12` + 4 `MULT27X36`)* | **2 MACs/DSP + `CASO→CASI`** |
-| **Total Power (@ 50 MHz / @ Fmax)** | `122.0 mW` | `100.9 mW` | `99.9 mW` | **`133.0 mW` @ 50 MHz · `372.2 mW` @ 200 MHz (`17.2 GOPS/W`)** | **26/26 Board Pins Locked** |
+| Metric | Stage A: Baseline | Stage B: Backend (PR #17) | Stage C: PicoRV32 Opt (PR #18) | Stage D: 200 MHz SoC (PR #19) | Stage E: **Live `216.67 MHz` PLLA Compact SoC (PR #20)** | Total Gain (A → E) |
+|---|---|---|---|---|---|---|
+| **Full-SoC Actual Fmax** | `80.515 MHz` | `95.430 MHz` | `114.706 MHz` | `200.031 MHz` | **`217.074 MHz`** *(Live `PLLA`: `216.667 MHz`, `99.0%` of `218.8 MHz` silicon MPW wall!)* | **`+169.6%` (`2.70×`!)** |
+| **Violations (Setup / Hold / MPW)** | `0 / 0 / 0` @ `50 MHz` | `0 / 0 / 0` @ `95.2 MHz` | `0 / 0 / 0` @ `114.3 MHz` | `0 / 0 / 0` @ `200.0 MHz` | **`0 / 0 / 0` @ `216.667 MHz` (`TNS = 0.000 ns`, `+0.022 ns` MPW)** | **`4.33×` live board clock!** |
+| **Peak INT8 Throughput** | `2.58 GOPS` | `3.05 GOPS` | `3.67 GOPS` | `6.40 GOPS` | **`6.933 GOPS`** *(live on Tang Primer 25K!)* | **`+169%` GOPS** |
+| **Logic (LUT4 + ALU)** | `7,087 (31%)` | `8,092 (35%)` | `8,179 (36%)` | `5,391 (24%)` | **`4,558 / 23,040 (19.8% — 4,210 LUT + 348 ALU)`** | **`−35.7%` vs A (`−44.3%` vs C!)** |
+| **Registers (FF / Latches)** | `4,462 (19%)` | `6,622 (29%)` | `6,615 (29%)` | `4,229 (19%)` | **`4,451 / 23,280 (19.1%, 0 Latches)`** | **`−32.7%` vs C!** |
+| **BSRAM (`18 Kb`) / PLLA** | `26 (47%) / 0` | `18 (33%) / 0` | `18 (33%) / 0` | `26 (47%) / 0` | **`26 / 56 (47%, all OREG) · 1 / 6 PLLA (17%)`** | **1 PRIMARY clk only** |
+| **DSP Macros (`MULT18` eq.)** | `16 / 28 (58%)` | `16 / 28 (58%)` | `12 / 28 (43%)` | `16 / 28 (58%)` | **`16 / 28 (58%)`** *(8 `MULTADDALU12X12` + 4 `MULT27X36`)* | **2 MACs/DSP + `CASO→CASI`** |
+| **Total Power (@ Live Clock)** | `122.0 mW` @ 50M | `100.9 mW` @ 50M | `99.9 mW` @ 50M | `372.2 mW` @ 200M | **`390.8 mW` @ `216.67 MHz` (`17.74 GOPS/W`, `38.2 °C` Tj)** | **26/26 Board Pins Locked** |
 
 #### Open-Source RV32I CPU Benchmark on `GW5A-LV25MG121NES` (`Slow 0.873V 0C ES`)
 | Open-Source RV32I CPU | Standalone Fmax | Logic / FF / BSRAM | Bottleneck on GW5A-25 ES |

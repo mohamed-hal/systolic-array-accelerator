@@ -139,7 +139,7 @@ module rv32i_turbo_core #(
     reg  [31:0] r_op2;
     reg  [31:0] r_alu_a;
     reg  [31:0] r_alu_b;
-    reg  [4:0]  r_shamt;
+    (* syn_maxfan = 12 *) reg  [4:0]  r_shamt;
 
     reg  [15:0] r_add_a;
     reg  [15:0] r_add_b;

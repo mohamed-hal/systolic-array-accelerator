@@ -29,8 +29,9 @@ module soc_rst_sync (
     (* ASYNC_REG = "TRUE" *) reg r_rst_sync_n;
 
     // 2-level balanced regional reset fanout tree:
-    //   Stage 1 (mid): 2 preserved root branches prevent cross-domain merge
-    //   Stage 2 (leaf): fanout-bounded clones keep reset delay < 2.5 ns!
+    //   Stage 1 (mid): 2 preserved async-clear branches prevent cross-domain merge
+    //   Stage 2 (leaf): pure synchronous DFFs with syn_maxfan=24 so Gowin
+    //   freely replicates reset leaves locally instead of pinning to slow LW!
     (* syn_preserve = 1 *) reg r_rst_mid_sys_n;
     (* syn_preserve = 1 *) reg r_rst_mid_acc_n;
     (* syn_maxfan = 24 *)  reg r_rst_cpu_n;
@@ -44,20 +45,19 @@ module soc_rst_sync (
             r_rst_sync_n    <= 1'b0;
             r_rst_mid_sys_n <= 1'b0;
             r_rst_mid_acc_n <= 1'b0;
-            r_rst_cpu_n     <= 1'b0;
-            r_rst_bus_n     <= 1'b0;
-            r_rst_periph_n  <= 1'b0;
-            r_rst_accel_n   <= 1'b0;
         end else begin
             r_rst_meta_n    <= 1'b1;
             r_rst_sync_n    <= r_rst_meta_n;
             r_rst_mid_sys_n <= r_rst_sync_n;
             r_rst_mid_acc_n <= r_rst_sync_n;
-            r_rst_cpu_n     <= r_rst_mid_sys_n;
-            r_rst_bus_n     <= r_rst_mid_sys_n;
-            r_rst_periph_n  <= r_rst_mid_sys_n;
-            r_rst_accel_n   <= r_rst_mid_acc_n;
         end
+    end
+
+    always @(posedge i_clk) begin
+        r_rst_cpu_n    <= r_rst_mid_sys_n;
+        r_rst_bus_n    <= r_rst_mid_sys_n;
+        r_rst_periph_n <= r_rst_mid_sys_n;
+        r_rst_accel_n  <= r_rst_mid_acc_n;
     end
 
     assign o_rst_cpu_n    = r_rst_cpu_n;

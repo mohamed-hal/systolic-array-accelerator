@@ -47,7 +47,7 @@ module ppu_vector #(
 );
 
 localparam integer MUL_W   = ACC_W + M0_W;
-localparam integer PPU_LAT = (PIPE_DEEP != 0) ? 6 : 2;
+localparam integer PPU_LAT = (PIPE_DEEP != 0) ? 7 : 2;
 
 reg  [PPU_LAT-1:0]       r_valid_pipe;
 reg  [PPU_LAT-1:0]       r_tlast_pipe;
