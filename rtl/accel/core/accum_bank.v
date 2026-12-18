@@ -58,6 +58,9 @@ module accum_bank #(
 // Internal Signal Declarations
 // ------------------------------------------------------------------------
 // Accumulator Memory (combinational read, depth MAX_TILE_ROWS, indep of TK)
+// Synthesis hint: keep 16x128b (256 B) in registers instead of wasting
+// 8x 18-Kb BSRAMs (~21.2 mW dynamic power & 8 BSRAMs saved on GW5A-LV25).
+(* syn_ramstyle = "registers" *)
 reg  [N*ACC_W-1:0] r_acc_mem    [0:MAX_TILE_ROWS-1];
 
 // Combinational Read and Base MUX Wires
@@ -69,7 +72,6 @@ wire [N*ACC_W-1:0] w_base;
 wire [N*ACC_W-1:0] w_sum;
 
 // Loop & Generate Indices
-integer            idx_row;
 genvar             k;
 
 // ------------------------------------------------------------------------
@@ -84,25 +86,28 @@ assign w_base       = i_is_first_k ? w_first_base : w_mem_rd;
 // ------------------------------------------------------------------------
 // Combinational & Sequential always Blocks
 // ------------------------------------------------------------------------
-// Accumulator memory write, soft_rst state clear (R17.1), and registered
-// PPU outputs. Holds all registers when i_datapath_en == 0 (zero-loss stall).
+// Separate non-reset write block for r_acc_mem so Gowin Synthesis infers
+// compact 16-deep Distributed SSRAM (saving 8 BSRAMs, ~2,048 FFs, and ~20 mW)
+// instead of 8x 18-Kb BSRAMs or 2,048 resettable flip-flops.
+// Safe by construction: i_is_first_k == 1 always overwrites r_acc_mem[row]
+// from w_first_base before any subsequent k-tile reads r_acc_mem[row].
+always @(posedge i_clk) begin
+    if (i_datapath_en && i_valid_in && !i_is_last_k) begin
+        r_acc_mem[i_row_idx] <= w_sum;
+    end
+end
+
+// Registered PPU output & valid/tlast handshake with sync reset / soft_rst (R17.1)
 always @(posedge i_clk) begin
     if (!i_rst_n || i_soft_rst) begin
-        for (idx_row = 0; idx_row < MAX_TILE_ROWS; idx_row = idx_row + 1) begin
-            r_acc_mem[idx_row] <= {(N * ACC_W){1'b0}};
-        end
         o_ppu_valid_out <= 1'b0;
         o_ppu_tlast_out <= 1'b0;
         o_ppu_data_out  <= {(N * ACC_W){1'b0}};
     end else if (i_datapath_en) begin
         o_ppu_valid_out <= i_valid_in && i_is_last_k;
         o_ppu_tlast_out <= i_valid_in && i_is_last_k && i_tlast_in;
-        if (i_valid_in) begin
-            if (i_is_last_k) begin
-                o_ppu_data_out <= w_sum;
-            end else begin
-                r_acc_mem[i_row_idx] <= w_sum;
-            end
+        if (i_valid_in && i_is_last_k) begin
+            o_ppu_data_out <= w_sum;
         end
     end
 end

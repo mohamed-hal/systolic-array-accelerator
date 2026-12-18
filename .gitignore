@@ -2,6 +2,8 @@
 fpga/impl/
 fpga/*.gprj.user
 fpga/*.log
+fpga/power/*.vcd
+fpga/power/*.saif
 
 # ModelSim / simulation outputs
 work/

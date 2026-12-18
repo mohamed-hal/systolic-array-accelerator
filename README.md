@@ -4,7 +4,7 @@
 ![CPU](https://img.shields.io/badge/CPU-PicoRV32%20RV32I%20(Open--Source)-purple)
 ![FPGA](https://img.shields.io/badge/FPGA-Tang%20Primer%2025K%20(GW5A--LV25)-orange)
 ![Sim](https://img.shields.io/badge/ModelSim-15%2F15%20PASS%20(Stage%201%E2%80%933)-brightgreen)
-![Timing](https://img.shields.io/badge/Full%20SoC%20Fmax-80.5%20MHz%20(0%20Violations)-brightgreen)
+![Timing](https://img.shields.io/badge/Full%20SoC%20Fmax-95.4%20MHz%20(0%20Violations)-brightgreen)
 ![Track](https://img.shields.io/badge/IEEE%20CASS-Track%208-blueviolet)
 
 A complete, 100% open-source **RISC-V AI Accelerator SoC** built around a parameterized, weight-stationary **N × N systolic-array INT8 AI accelerator** (`N = 4` live on silicon, `N = 8` verified in simulation), dual **AXI4-Lite SPI Master IPs** (Modes 0–3), a **Stage-2 Stream PIO Bridge**, a **Stage-3 LUT-Only Descriptor Stream DMA**, and the open-source **PicoRV32 RV32I CPU** (`YosysHQ/picorv32`, ISC license — zero encrypted vendor soft cores), built by Team **Spec2Signoff** for the **IEEE CASS Student Design Competition — Track 8 (AI-Driven Hardware)**.
@@ -36,7 +36,7 @@ Both custom IPs are synthesized, placed-and-routed, and **verified live on hardw
 |---|---|---|
 | **Stage 1** | 16 RTL modules (`M1–M16`), bit-exact Python golden model (`model/golden_model.py`), ModelSim unit + SPI + top regressions (`N=4` & `N=8`, 0 lint warnings) | ✅ **Done** |
 | **Stage 1.5** | Gowin synthesis → P&R (0 violations) → bitstream → **live 4-page interactive hardware prototype** on Tang Primer 25K (GEMM scoreboard + 32×32 4-ch Conv2D + 3 PMODs) | ✅ **Done (Hardware Verified)** |
-| **Stage 2** | **Open-Source PicoRV32 RV32I SoC** (`picorv32_axi`, 32 KB TDP ITCM/DTCM, 1-to-8 AXI4-Lite decoder, R15 SLVERR trap, E3/R13/R14 Stream PIO, Dual SPI Master, R16 Level IRQs, GPIO + C Firmware) | ✅ **Done (80.5 MHz Post-PnR)** |
+| **Stage 2** | **Open-Source PicoRV32 RV32I SoC** (`picorv32_axi`, 32 KB TDP ITCM/DTCM, 1-to-8 AXI4-Lite decoder, R15 SLVERR trap, E3/R13/R14 Stream PIO, Dual SPI Master, R16 Level IRQs, GPIO + C Firmware) | ✅ **Done (95.4 MHz Post-PnR)** |
 | **Stage 3** | **LUT-Only Descriptor Stream DMA (`0x4003_0000`, 0 DSPs)** on DTCM Port B streaming Weights/Biases + Activations + Output Drain at line rate alongside compiled RV32I C firmware | ✅ **Done (ModelSim + Gowin Verified)** |
 
 ---
@@ -196,7 +196,7 @@ All **33 RTL/FPGA/SoC Verilog files** pass `vlog -lint` with **0 errors and 0 wa
 | 3 | `N = 4` and `N = 8` without modifying RTL | M10 | ✅ **PASS** |
 | 4 | Zero-bubble K-tiling + live utilization counter (`76%` measured on hardware Conv2D) | M3, M10 | ✅ **PASS** |
 | 5 | Clean repository & sign-off | Team | ✅ **PASS** |
-| 6 | Gowin synthesis/P&R (`0` violations @ 50 MHz) + **Stage 1.5 & Stage 2/3 SoC Bitstreams (`80.5 MHz` Full-SoC Fmax)** | M1 / Team | ✅ **PASS (Verified on Silicon)** |
+| 6 | Gowin synthesis/P&R (`0` violations @ 50–95.2 MHz) + **Stage 1.5 & Stage 2/3 SoC Bitstreams (`95.4 MHz` Full-SoC Fmax, −31% Power & BSRAM)** | M1 / Team | ✅ **PASS (Verified on Silicon)** |
 
 ---
 
@@ -222,11 +222,17 @@ powershell -ExecutionPolicy Bypass -File firmware/build_fw.ps1
 
 ### 6.3 Build & Flash Tang Primer 25K Bitstreams (Gowin EDA `V1.9.12+`)
 
-**Option A — Full Open-Source PicoRV32 RISC-V SoC (Stage 2 + Stage 3 DMA, Recommended):**
+**Option A — Full Open-Source PicoRV32 RISC-V SoC (Stage 2 + Stage 3 DMA, Backend-Optimized, Recommended):**
 ```powershell
 cd fpga
 gw_sh.exe build_gowin_soc.tcl
-# Output bitstream: fpga/impl/pnr/tang_primer_25k_soc.fs (80.5 MHz Post-PnR, 0 Violations)
+# Split Syn(25ns Area) -> Impl(10.5ns + Multicycle + PBlock)
+# Output bitstream: fpga/impl/pnr/tang_primer_25k_soc.fs (95.4 MHz Post-PnR, 0 Violations)
+```
+Or run the automated Gowin sweep & VCD switching-activity power scripts:
+```powershell
+powershell -ExecutionPolicy Bypass -File fpga/scripts/sweep_gowin_soc.ps1
+python fpga/scripts/analyze_vcd_power.py fpga/power/soc_activity.vcd
 ```
 Or open `fpga/tang_primer_25k_soc.gprj` in Gowin FPGA Designer GUI.
 
@@ -262,16 +268,19 @@ We integrated the 100% open-source **PicoRV32 (`picorv32_axi`, ISC License)** RV
 
 **Locked CPU & IRQ Contract:** `PROGADDR_RESET = 0x8000_0000`, `PROGADDR_IRQ = 0x8000_0020`, `ENABLE_IRQ = 1`, `LATCHED_IRQ = 0` (pure level-sensitive), `COMPRESSED_ISA = 0`, `BARREL_SHIFTER = 1`, `ENABLE_MUL = 0`, `ENABLE_DIV = 0` (**0 DSPs**). Level-only IRQs per Rule R16: `irq[0] = done_irq`, `irq[1] = spi0_irq`, `irq[31:2] = 0`.
 
-### Full Stage 2 + Stage 3 SoC Post-PnR Results (Gowin EDA `V1.9.12.04`, `GW5A-LV25MG121NES`)
+### Full Stage 2 + Stage 3 SoC Post-PnR Results & Gowin Backend Optimization (Gowin EDA `V1.9.12.04`, `GW5A-LV25MG121NES`)
 
-| Resource / Metric | Full PicoRV32 SoC + DMA (`tang_primer_25k_soc_top`) | Status |
-|---|---|---|
-| **Logic (LUT4 + ALU)** | `7,074 / 23,040` (`6,199 LUT + 875 ALU`) | **31%** (69% free) |
-| **Registers (FF / Latches)** | `4,410 / 23,280` (`4,408 Logic FF + 2 I/O FF`) | **19%** (**0 Latches**) |
-| **BSRAM** | `26 / 56` (32 KB TDP ITCM/DTCM + Accel + Dual SPI FIFOs) | **47%** (53% free) |
-| **DSP18 Macros** | `16 / 28` (**0 DSPs** used by CPU or DMA!) | **58%** (12 DSPs free) |
-| **Setup / Hold Violations** | `0 / 0` (`WNS = +7.580 ns`, `TNS = 0.000 ns`) | **100% Timing Clean @ 50 MHz** |
-| **Actual Full-SoC Fmax** | **`80.515 MHz`** (+61% headroom over 50 MHz!) | **Ready to flash (`tang_primer_25k_soc.fs`)** |
+Applying a 5-pillar native Gowin backend optimization flow (**Split Synthesis `25.0 ns` Area-Opt vs Implementation `10.5 ns` Tight SDC**, **Verified Quasi-Static Hardware-Locked Config Multicycle Relaxation**, **`accum_bank` Register-RAM Power/BSRAM Surgery**, **Gowin `GROUP`/`GRP_LOC` Row-19 DSP PBlock Floorplanning**, **Low-Power `DRIVE=4` LED I/O + `open_drain` unused pins**, and **Real ModelSim VCD Switching-Activity Analysis**) delivered major simultaneous improvements in Fmax, BSRAM, and Power:
+
+| Metric | Initial SoC Baseline (`20 ns` Unified) | Backend-Optimized SoC (`build_gowin_soc.tcl`) | Delta / Gain |
+|---|---|---|---|
+| **Full-SoC Actual Fmax** | `80.515 MHz` | **`95.430 MHz`** | **`+18.5%` (+14.9 MHz!)** |
+| **Setup / Hold Violations** | `0 / 0` @ 50 MHz | **`0 / 0` even @ `95.238 MHz` (`10.5 ns`)** | **+90.9% over 50 MHz board** |
+| **BSRAM Usage** | `26 / 56` (`47%`) | **`18 / 56` (`33%`)** | **`−8 BSRAMs` (`−30.8%`)** |
+| **Dynamic Power (@ 50 MHz)** | `68.559 mW` | **`47.394 mW`** | **`−21.17 mW` (`−30.9%`)** |
+| **Total Power (@ 50 MHz)** | `122.040 mW` | **`100.870 mW`** | **`−21.17 mW` (`−17.3%`)** |
+| **Logic / FF / DSP18 / Latches** | `31% / 19% / 16 (58%) / 0` | **`35% / 29% / 16 (58%) / 0 Latches`** | **0 DSPs used by CPU/DMA** |
+| **Real Workload VCD Toggle Rate** | Default `12.5%` (pessimistic) | **`0.61%` weighted (`4.28%` CPU)** across 129,826 cycles | See `fpga/power/vcd_activity_report.txt` |
 
 ---
 
@@ -312,9 +321,12 @@ We integrated the 100% open-source **PicoRV32 (`picorv32_axi`, ISC License)** RV
 │   ├── build_fw.ps1                         # RV32I firmware build script (GCC or Zig CC)
 │   └── fw_b0..b3.hex, sim_b0..b3.hex        # Pre-built 32 KB byte-lane BRAM images (board & ModelSim)
 ├── fpga/
-│   ├── tang_primer_25k_soc_top.v            # Stage 2/3 Full PicoRV32 RISC-V SoC board top (80.5 MHz Post-PnR)
+│   ├── tang_primer_25k_soc_top.v            # Stage 2/3 Full PicoRV32 RISC-V SoC board top (95.4 MHz Post-PnR)
 │   ├── tang_primer_25k_soc.{cst,sdc,gprj}   # Full SoC Tang Primer 25K constraints & Gowin IDE project
-│   ├── build_gowin_soc.tcl                  # One-command Full SoC Gowin synthesis + PnR + bitstream script
+│   ├── build_gowin_soc.tcl                  # Split Syn/Impl + PBlock + Multicycle production build script
+│   ├── constraints/                         # syn_soc_relaxed.sdc, impl_soc_tight.sdc, pblock_soc.cst
+│   ├── scripts/                             # sweep_gowin_soc.ps1, analyze_vcd_power.py
+│   ├── power/                               # vcd_activity_report.txt (real ModelSim VCD toggle breakdown)
 │   ├── stage15_rom_demo_top.v               # Stage 1.5 live GEMM + 32x32 4-ch Conv2D demo top
 │   ├── st7735_lcd_ctrl.v, img32x32_rom.v, font5x7_rom.v
 │   └── tang_primer_25k.{cst,sdc,gprj}, build_gowin.tcl

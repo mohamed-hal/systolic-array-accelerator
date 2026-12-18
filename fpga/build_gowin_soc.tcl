@@ -2,6 +2,9 @@
 # Project      : 2D Systolic Array AI Accelerator & RISC-V SoC (IEEE CASS Track 8)
 # Script       : fpga/build_gowin_soc.tcl
 # Target Board : Sipeed Tang Primer 25K (GW5A-LV25MG121NES / GW5A-25A)
+# Backend Flow : Split Synthesis/Implementation Constraints + Area-Opt Netlist
+#                + Quasi-Static Config Multicycle Relaxation + Gowin PBlock
+#                Floorplan (GROUP/GRP_LOC around Row-19 DSP spine) + Power Opts
 # Usage        : cd fpga && gw_sh.exe build_gowin_soc.tcl
 # Output       : fpga/impl/pnr/tang_primer_25k_soc.fs
 # ============================================================================
@@ -43,27 +46,45 @@ add_file ../rtl/soc/soc_gpio_axil.v
 add_file ../rtl/soc/soc_axil_decoder.v
 add_file ../rtl/soc/soc_top.v
 
-# Tang Primer 25K Board Wrapper & Constraints
+# Tang Primer 25K Board Wrapper, Pinout & Gowin PBlock Floorplan
 add_file tang_primer_25k_soc_top.v
 add_file tang_primer_25k_soc.cst
-add_file tang_primer_25k_soc.sdc
+add_file constraints/pblock_soc.cst
+add_file constraints/syn_soc_relaxed.sdc
 
-# Top Module & Optimization Options
+# Top Module & Dual-Purpose Pin Enables (E2=CPU/SSPI, E8=READY, D7=DONE)
 set_option -top_module tang_primer_25k_soc_top
 set_option -verilog_std sysv2017
 set_option -output_base_name tang_primer_25k_soc
-
-# Dual-purpose pin enables for Tang Primer 25K (E2=CPU/SSPI, E8=READY, D7=DONE)
 set_option -use_cpu_as_gpio 1
 set_option -use_sspi_as_gpio 1
 set_option -use_ready_as_gpio 1
 set_option -use_done_as_gpio 1
 
-# Timing-driven Synthesis & Place-and-Route optimization
+# ----------------------------------------------------------------------------
+# PHASE 1: Relaxed Area-Focused Synthesis (25.0 ns / 40 MHz)
+#   Produces a compact, low-LUT, low-power netlist without speculative bloat.
+# ----------------------------------------------------------------------------
+set_option -opt_goal area
+set_option -resource_sharing 1
+set_option -max_fanout 100
+set_option -print_all_synthesis_warning 1
+run syn
+
+# ----------------------------------------------------------------------------
+# PHASE 2: Tight Timing-Driven Implementation (10.5 ns / 95.2 MHz + PBlock)
+#   Swaps to impl_soc_tight.sdc (over-constrained clock + verified quasi-static
+#   multicycle relaxation) and drives timing-clean PnR + Bitstream generation.
+# ----------------------------------------------------------------------------
+set_file_enable constraints/syn_soc_relaxed.sdc false
+add_file constraints/impl_soc_tight.sdc
+
+set_option -timing_driven 1
 set_option -place_option 1
 set_option -route_option 1
-set_option -print_all_synthesis_warning 1
-
-# Run full Synthesis -> Place & Route -> Bitstream (.fs) generation
-run all
+set_option -replicate_resources 1
+set_option -bsram_simple_ce 1
+set_option -unused_pin open_drain
+set_option -gen_posp 1
+run pnr
 exit

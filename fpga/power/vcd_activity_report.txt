@@ -1,0 +1,28 @@
+==========================================================================
+  REAL WORKLOAD VCD SWITCHING ACTIVITY REPORT (ModelSim tb_soc_full)
+  Workload       : PicoRV32 RV32I + Trap + Stage 2 PIO/IRQ0 + Stage 3 DMA
+                   (4x8x4 + Multi-Tile + 4-Ch 3x3 Conv2D) + Dual SPI/IRQ1
+  Captured Window: 2596.510 us (129,826 cycles @ 50 MHz)
+==========================================================================
+SoC Hierarchy Block    | Tracked Bits | Toggle Rate / Cyc | vs 12.5% Default
+--------------------------------------------------------------------------
+dut                    |         1855 |            1.03% |            0.08x
+u_accel                |        16773 |            0.01% |            0.00x
+u_bram                 |          906 |            0.70% |            0.06x
+u_cpu                  |         3210 |            4.28% |            0.34x
+u_decoder              |          357 |            0.51% |            0.04x
+u_default_slave        |           74 |            0.00% |            0.00x
+u_gpio                 |          275 |            0.94% |            0.08x
+u_rst_sync             |            2 |            0.00% |            0.00x
+u_spi0                 |         1624 |            0.00% |            0.00x
+u_spi1                 |         1624 |            0.00% |            0.00x
+u_stream_dma           |          670 |            0.10% |            0.01x
+u_stream_pio           |          305 |            0.19% |            0.02x
+--------------------------------------------------------------------------
+TOTAL SOC WEIGHTED     |        27675 |            0.61% |            0.05x
+==========================================================================
+
+How to load real VCD switching activity in Gowin Power Analyzer (GPA):
+  1. Generate VCD: vsim -c -work work +DUMP_VCD=fpga/power/soc_activity.vcd tb_soc_full -do "run 10ms; quit -f"
+  2. Open fpga/tang_primer_25k_soc.gprj in Gowin FPGA Designer -> Tools -> Power Analysis Tool
+  3. Under Rate Setting -> VCD File -> Add fpga/power/soc_activity.vcd -> Run Power Analysis
