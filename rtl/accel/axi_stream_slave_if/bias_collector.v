@@ -47,22 +47,16 @@ module bias_collector #(
 // ------------------------------------------------------------------------
 // Parameters & Localparams
 // ------------------------------------------------------------------------
-localparam integer BEAT_W          = N * DATA_W;
-localparam integer BIAS_BEATS      = ACC_W / DATA_W;
-localparam integer BIAS_CNT_W      = $clog2(BIAS_BEATS);
-localparam integer LAST_BIAS_IDX_I = BIAS_BEATS - 1;
-localparam integer ONE_I           = 1;
-
-localparam [BIAS_CNT_W-1:0] CNT_ZERO      = {BIAS_CNT_W{1'b0}};
-localparam [BIAS_CNT_W-1:0] CNT_ONE       = ONE_I[BIAS_CNT_W-1:0];
-localparam [BIAS_CNT_W-1:0] LAST_BIAS_IDX = LAST_BIAS_IDX_I[BIAS_CNT_W-1:0];
+localparam integer BEAT_W     = N * DATA_W;
+localparam integer BIAS_BEATS = ACC_W / DATA_W;
 
 // ------------------------------------------------------------------------
 // Internal Signal Declarations
 // ------------------------------------------------------------------------
-// Bias Bank Storage & Beat Counter
+// Bias Bank Storage & 1-Hot Beat Tracker (1-LUT CE from late i_w_tuser!)
 reg  [BEAT_W-1:0]     r_bias_slots [0:BIAS_BEATS-1];
-reg  [BIAS_CNT_W-1:0] r_bias_cnt;
+reg  [BIAS_BEATS-1:0] r_bias_oh;
+wire                  w_cap_ctrl;
 wire                  w_capture;
 
 // Loop Iterator & Generate Index
@@ -71,38 +65,33 @@ genvar                b;
 // ------------------------------------------------------------------------
 // Continuous Assignments
 // ------------------------------------------------------------------------
-// Capture enable on qualified bias pop and 4th-beat completion strobe
-assign w_capture   = i_load_bias_en && i_bias_en && i_w_pop && i_w_valid && i_w_tuser;
+// Pre-group fast control terms so late i_w_tuser sees only 1 LUT4 to slot CE
+assign w_cap_ctrl  = i_load_bias_en && i_bias_en && i_w_pop && i_w_valid;
+assign w_capture   = w_cap_ctrl && i_w_tuser;
 assign o_bias_done = i_load_bias_en && i_bias_en && i_w_valid && i_w_tuser &&
-                     (r_bias_cnt == LAST_BIAS_IDX);
+                     r_bias_oh[BIAS_BEATS-1];
 
 // ------------------------------------------------------------------------
 // Combinational & Sequential always Blocks
 // ------------------------------------------------------------------------
-// 4-beat bias beat counter (sync reset + soft_rst)
+// 1-hot bias beat tracker (sync reset + soft_rst)
 always @(posedge i_clk) begin
     if (!i_rst_n || i_soft_rst) begin
-        r_bias_cnt <= CNT_ZERO;
+        r_bias_oh <= {{(BIAS_BEATS-1){1'b0}}, 1'b1};
     end else if (w_capture) begin
-        r_bias_cnt <= (r_bias_cnt == LAST_BIAS_IDX) ? CNT_ZERO :
-                      (r_bias_cnt + CNT_ONE);
+        r_bias_oh <= {r_bias_oh[BIAS_BEATS-2:0], r_bias_oh[BIAS_BEATS-1]};
     end
 end
 
 // Non-reset 128-bit bias data storage (safe: all 4 beats are captured before
 // o_bias_done enables accum_bank consumption; removes 128 FFs from reset fanout)
-always @(posedge i_clk) begin
-    if (w_capture) begin
-        r_bias_slots[r_bias_cnt] <= i_w_data;
-    end
-end
-
-// ------------------------------------------------------------------------
-// Sub-Module Instantiations & generate Blocks
-// ------------------------------------------------------------------------
-// Pack BIAS_BEATS consecutive (N*DATA_W)-bit beats into N*ACC_W o_bias_vec
 generate
-    for (b = 0; b < BIAS_BEATS; b = b + 1) begin : gen_bias_pack
+    for (b = 0; b < BIAS_BEATS; b = b + 1) begin : gen_bias_slot
+        always @(posedge i_clk) begin
+            if (w_cap_ctrl && i_w_tuser && r_bias_oh[b]) begin
+                r_bias_slots[b] <= i_w_data;
+            end
+        end
         assign o_bias_vec[(b + 1) * BEAT_W - 1 : b * BEAT_W] = r_bias_slots[b];
     end
 endgenerate

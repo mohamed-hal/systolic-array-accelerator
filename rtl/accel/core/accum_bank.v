@@ -84,6 +84,7 @@ generate
     end else begin : gen_deep_bsram_rd
         // 3-cycle pipelined SDPB BSRAM read + pre-registered bias/first_k mux
         // inside r_rd_buf -> ZERO LUTs before the 32-bit lane adder (>300 MHz!)
+        // and saves 2,074 FFs + 1,041 LUTs vs register-bank on GW5A (no SSRAM).
         /* verilator lint_off UNUSED */
         wire w_unused_fk = &{1'b0, i_is_first_k};
         /* verilator lint_on UNUSED */

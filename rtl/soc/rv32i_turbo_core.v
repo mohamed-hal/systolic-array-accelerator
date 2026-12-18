@@ -32,7 +32,7 @@ module rv32i_turbo_core #(
     // AXI4-Lite Master Interface (100% registered outputs)
     output reg         o_axil_awvalid,
     input  wire        i_axil_awready,
-    output reg  [31:0] o_axil_awaddr,
+    output wire [31:0] o_axil_awaddr,
     output reg         o_axil_wvalid,
     input  wire        i_axil_wready,
     output reg  [31:0] o_axil_wdata,
@@ -76,8 +76,7 @@ module rv32i_turbo_core #(
     localparam integer S_LD_S2    = 20;
     localparam integer S_WB_A     = 21;
     localparam integer S_WB_B     = 22;
-    localparam integer S_WB_LD    = 23;
-    localparam integer NUM_ST     = 24;
+    localparam integer NUM_ST     = 23;
 
     // RV32I Opcodes
     localparam [6:0] OP_LUI    = 7'b0110111;
@@ -99,7 +98,6 @@ module rv32i_turbo_core #(
     reg  [NUM_ST-1:0] r_st;
     reg  [31:0]       r_pc;
     reg  [31:0]       r_cur_pc;
-    reg  [31:0]       r_pc_p4;
     reg               r_pc_c16;
     reg  [31:0]       r_ir;
 
@@ -118,7 +116,6 @@ module rv32i_turbo_core #(
     reg         r_is_jalr;
     reg         r_is_lui;
     reg         r_is_op;
-    reg         r_is_misc;
     reg         r_is_sys;
     reg         r_is_getq;
     reg         r_is_maskirq;
@@ -137,8 +134,6 @@ module rv32i_turbo_core #(
     // Operands & Strictly Registered 16-bit Adder Inputs/Outputs (0 pre-mux!)
     reg  [31:0] r_op1;
     reg  [31:0] r_op2;
-    reg  [31:0] r_alu_a;
-    reg  [31:0] r_alu_b;
     (* syn_maxfan = 12 *) reg  [4:0]  r_shamt;
 
     reg  [15:0] r_add_a;
@@ -150,16 +145,12 @@ module rv32i_turbo_core #(
     reg         r_eq;
     reg         r_lts;
     reg         r_ltu;
-    reg  [31:0] r_logic_res;
-    reg  [31:0] r_sh_mid;
 
-    // Split Writeback Staging Registers (keeps every mux <= 2 LUT4 levels!)
+    // Split Writeback Staging Registers (r_wb_a: LUI/IRQ/JUMP/LOAD, r_wb_b: ALU/SHIFT)
     reg  [31:0] r_wb_a;
     reg  [31:0] r_wb_b;
-    reg  [31:0] r_wb_ld;
 
-    // 2-Stage Load Alignment Buffer
-    reg  [31:0] r_mem_rdata;
+    // 2-Stage Load Alignment Buffer (reuses r_ir for raw load word -> -32 FFs)
     reg  [1:0]  r_mem_byte_off;
     reg  [15:0] r_ld_half;
     reg  [7:0]  r_ld_byte;
@@ -170,7 +161,7 @@ module rv32i_turbo_core #(
     reg  [31:0] r_irq_pend;
     reg         r_irq_active;
     reg         r_irq_sync_pend;
-    reg  [31:0] r_irq_eff;
+    wire [31:0] w_irq_eff = i_irq & ~r_irq_mask;
 
     // ------------------------------------------------------------------------
     // Register File: 32 x 32-bit SDPB BSRAM with internal OREG (>330 MHz!)
@@ -192,6 +183,7 @@ module rv32i_turbo_core #(
         r_rf_q  <= r_rf_s1;
     end
 
+    assign o_axil_awaddr = o_axil_araddr;
     assign o_axil_rready = 1'b1;
     assign o_axil_bready = 1'b1;
 
@@ -227,27 +219,23 @@ module rv32i_turbo_core #(
     end
 
     // ------------------------------------------------------------------------
-    // Compact Iterative Shifter (4-bit / 1-bit per cycle: 1 LUT4 per step)
+    // Ultra-Compact Iterative 1-Bit Shifter (in-place on r_wb_b: -90 LUTs!)
     // ------------------------------------------------------------------------
-    wire        w_sbit     = r_is_shift_arith ? r_sh_mid[31] : 1'b0;
-    wire        w_sh_ge4   = (r_shamt[4:2] != 3'd0);
-    wire [31:0] w_sh_step4 = r_is_shift_right
-                           ? {{4{w_sbit}}, r_sh_mid[31:4]}
-                           : {r_sh_mid[27:0], 4'd0};
+    wire        w_sbit     = r_is_shift_arith ? r_wb_b[31] : 1'b0;
     wire [31:0] w_sh_step1 = r_is_shift_right
-                           ? {w_sbit, r_sh_mid[31:1]}
-                           : {r_sh_mid[30:0], 1'b0};
+                           ? {w_sbit, r_wb_b[31:1]}
+                           : {r_wb_b[30:0], 1'b0};
 
     // ------------------------------------------------------------------------
-    // 2-Stage Load Alignment (1 LUT4 per stage)
+    // 2-Stage Load Alignment (reuses r_ir during LD_S1/LD_S2: 1 LUT4/stage)
     // ------------------------------------------------------------------------
     reg [7:0] c_ld_byte;
     always @(*) begin
         case (r_mem_byte_off)
-            2'd0: c_ld_byte = r_mem_rdata[7:0];
-            2'd1: c_ld_byte = r_mem_rdata[15:8];
-            2'd2: c_ld_byte = r_mem_rdata[23:16];
-            2'd3: c_ld_byte = r_mem_rdata[31:24];
+            2'd0: c_ld_byte = r_ir[7:0];
+            2'd1: c_ld_byte = r_ir[15:8];
+            2'd2: c_ld_byte = r_ir[23:16];
+            2'd3: c_ld_byte = r_ir[31:24];
         endcase
     end
 
@@ -258,7 +246,7 @@ module rv32i_turbo_core #(
             3'b001:  c_ld_ext = {{16{r_ld_half[15]}}, r_ld_half};
             3'b100:  c_ld_ext = {24'd0, r_ld_byte};
             3'b101:  c_ld_ext = {16'd0, r_ld_half};
-            default: c_ld_ext = r_mem_rdata;
+            default: c_ld_ext = r_ir;
         endcase
     end
 
@@ -275,8 +263,9 @@ module rv32i_turbo_core #(
         endcase
     end
 
-    wire [15:0] w_prep_b_lo = r_use_rs2_b ? r_op2[15:0] : r_imm[15:0];
-    wire [15:0] w_prep_b_hi = r_alu_b[31:16];
+    wire [31:0] w_alu_b     = r_use_rs2_b ? r_op2 : r_imm;
+    wire [15:0] w_prep_b_lo = w_alu_b[15:0];
+    wire [15:0] w_prep_b_hi = w_alu_b[31:16];
 
     // ------------------------------------------------------------------------
     // Dedicated Ultra-Shallow Register File Writeback & PC Update Blocks
@@ -288,7 +277,9 @@ module rv32i_turbo_core #(
         end else if (r_st[S_IF_REQ] && r_irq_sync_pend) begin
             r_pc <= PROGADDR_IRQ;
         end else if (r_st[S_RF_RD1]) begin
-            r_pc <= r_pc_p4;
+            r_pc[15:0] <= w_pc_lo_p4[15:0];
+        end else if (r_st[S_RF_RD2]) begin
+            r_pc[31:16] <= w_pc_hi_p4;
         end else if (r_st[S_RF_RD3] && r_is_retirq) begin
             r_pc <= r_irq_pc;
         end else if (r_st[S_BR_FIN] || r_st[S_JUMP_WB]) begin
@@ -315,10 +306,6 @@ module rv32i_turbo_core #(
                 r_rf_we    <= r_rd_we;
                 r_rf_waddr <= r_rd;
                 r_rf_wdata <= r_wb_b;
-            end else if (r_st[S_WB_LD]) begin
-                r_rf_we    <= r_rd_we;
-                r_rf_waddr <= r_rd;
-                r_rf_wdata <= r_wb_ld;
             end
         end
     end
@@ -341,8 +328,7 @@ module rv32i_turbo_core #(
                             || r_st[S_JUMP_WB]
                             || (r_st[S_ST_WAIT] && i_axil_bvalid)
                             || r_st[S_WB_A]
-                            || r_st[S_WB_B]
-                            || r_st[S_WB_LD];
+                            || r_st[S_WB_B];
             r_st[S_IF_WAIT] <= r_st[S_IF_REQ]
                             || (r_st[S_IF_WAIT] && !i_axil_rvalid);
             r_st[S_DEC]     <= r_st[S_IF_WAIT] && i_axil_rvalid;
@@ -366,10 +352,10 @@ module rv32i_turbo_core #(
                             || (r_st[S_ST_WAIT] && !i_axil_bvalid);
             r_st[S_LD_S1]   <= r_st[S_LD_WAIT] && i_axil_rvalid;
             r_st[S_LD_S2]   <= r_st[S_LD_S1];
-            r_st[S_WB_A]    <= r_st[S_RF_RD3] && r_rd3_to_wba;
+            r_st[S_WB_A]    <= (r_st[S_RF_RD3] && r_rd3_to_wba)
+                            || r_st[S_LD_S2];
             r_st[S_WB_B]    <= (r_st[S_EX_FIN] && r_exfin_to_wbb)
                             || (r_st[S_SH1] && w_sh_zero);
-            r_st[S_WB_LD]   <= r_st[S_LD_S2];
         end
     end
 
@@ -387,11 +373,9 @@ module rv32i_turbo_core #(
             r_irq_mask      <= 32'hFFFF_FFFF;
             r_irq_active    <= 1'b0;
             r_irq_sync_pend <= 1'b0;
-            r_irq_eff       <= 32'd0;
         end else begin
             // Registered level-sensitive IRQ filter
-            r_irq_eff       <= i_irq & ~r_irq_mask;
-            r_irq_sync_pend <= !r_irq_active && (|r_irq_eff);
+            r_irq_sync_pend <= !r_irq_active && (|w_irq_eff);
 
             if (r_st[S_IF_REQ]) begin
                 o_axil_arvalid <= 1'b1;
@@ -451,7 +435,7 @@ module rv32i_turbo_core #(
         if (r_st[S_IF_REQ]) begin
             if (r_irq_sync_pend) begin
                 r_irq_pc      <= r_pc;
-                r_irq_pend    <= r_irq_eff;
+                r_irq_pend    <= w_irq_eff;
                 o_axil_araddr <= PROGADDR_IRQ;
             end else begin
                 o_axil_araddr <= r_pc;
@@ -459,8 +443,6 @@ module rv32i_turbo_core #(
         end
 
         if (r_st[S_IF_WAIT]) begin
-            r_pc_p4[15:0] <= w_pc_lo_p4[15:0];
-            r_pc_c16      <= w_pc_lo_p4[16];
             if (i_axil_rvalid) begin
                 r_ir       <= i_axil_rdata;
                 r_rf_raddr <= i_axil_rdata[19:15];
@@ -469,7 +451,6 @@ module rv32i_turbo_core #(
 
         if (r_st[S_DEC]) begin
             r_cur_pc         <= r_pc;
-            r_pc_p4[31:16]   <= w_pc_hi_p4;
             r_funct3         <= r_ir[14:12];
             r_rd             <= r_ir[11:7];
             r_rs1            <= r_ir[19:15];
@@ -481,7 +462,6 @@ module rv32i_turbo_core #(
             r_is_branch      <= (r_ir[6:0] == OP_BRANCH);
             r_is_load        <= (r_ir[6:0] == OP_LOAD);
             r_is_op          <= (r_ir[6:0] == OP_OP);
-            r_is_misc        <= (r_ir[6:0] == OP_MISC);
             r_is_sys         <= (r_ir[6:0] == OP_SYSTEM);
 
             r_use_pc_a       <= (r_ir[6:0] == OP_AUIPC) || (r_ir[6:0] == OP_JAL);
@@ -530,14 +510,20 @@ module rv32i_turbo_core #(
             r_rf_raddr       <= r_ir[24:20];
         end
 
+        if (r_st[S_RF_RD1]) begin
+            r_pc_c16 <= w_pc_lo_p4[16];
+        end
+
         if (r_st[S_RF_RD2]) begin
             r_op1 <= (r_rs1 == 5'd0) ? 32'd0 : r_rf_q;
         end
 
         if (r_st[S_RF_RD3]) begin
-            r_op2    <= (r_rs2 == 5'd0) ? 32'd0 : r_rf_q;
-            r_sh_mid <= r_op1;
-            r_shamt  <= r_is_op ? ((r_rs2 == 5'd0) ? 5'd0 : r_rf_q[4:0]) : r_rs2;
+            r_op2   <= (r_rs2 == 5'd0) ? 32'd0 : r_rf_q;
+            r_shamt <= r_is_op ? ((r_rs2 == 5'd0) ? 5'd0 : r_rf_q[4:0]) : r_rs2;
+            if (r_is_shift) begin
+                r_wb_b <= r_op1;
+            end
             if (r_is_lui) begin
                 r_wb_a <= r_imm;
             end else if (r_is_getq) begin
@@ -548,8 +534,9 @@ module rv32i_turbo_core #(
         end
 
         if (r_st[S_EX_PREP]) begin
-            r_alu_a   <= r_use_pc_a  ? r_cur_pc : r_op1;
-            r_alu_b   <= r_use_rs2_b ? r_op2    : r_imm;
+            if (r_use_pc_a) begin
+                r_op1 <= r_cur_pc;
+            end
             r_add_a   <= r_use_pc_a  ? r_cur_pc[15:0] : r_op1[15:0];
             r_add_b   <= r_is_alu_sub ? ~w_prep_b_lo : w_prep_b_lo;
             r_add_cin <= r_is_alu_sub;
@@ -558,13 +545,13 @@ module rv32i_turbo_core #(
         if (r_st[S_EX_LO]) begin
             r_res_lo  <= {w_add_out[15:1], r_is_jalr ? 1'b0 : w_add_out[0]};
             r_eq_lo   <= w_add_eq;
-            r_add_a   <= r_alu_a[31:16];
+            r_add_a   <= r_op1[31:16];
             r_add_b   <= r_is_alu_sub ? ~w_prep_b_hi : w_prep_b_hi;
             r_add_cin <= w_add_out[16];
             case (r_funct3[1:0])
-                2'b00:   r_logic_res <= r_alu_a ^ r_alu_b;
-                2'b10:   r_logic_res <= r_alu_a | r_alu_b;
-                default: r_logic_res <= r_alu_a & r_alu_b;
+                2'b00:   r_wb_b <= r_op1 ^ w_alu_b;
+                2'b10:   r_wb_b <= r_op1 | w_alu_b;
+                default: r_wb_b <= r_op1 & w_alu_b;
             endcase
         end
 
@@ -581,12 +568,10 @@ module rv32i_turbo_core #(
         if (r_st[S_EX_FIN]) begin
             r_mem_byte_off <= r_res_lo[1:0];
             if (r_is_jump) begin
-                r_wb_a <= r_pc_p4;
+                r_wb_a <= r_pc;
             end else if (r_is_add_res) begin
                 r_wb_b <= {r_res_hi, r_res_lo};
-            end else if (r_funct3[2]) begin
-                r_wb_b <= r_logic_res;
-            end else begin
+            end else if (!r_funct3[2]) begin
                 r_wb_b <= {31'd0, r_funct3[0] ? r_ltu : r_lts};
             end
         end
@@ -602,21 +587,13 @@ module rv32i_turbo_core #(
             r_res_hi <= w_add_out[15:0];
         end
 
-        if (r_st[S_SH1]) begin
-            if (w_sh_ge4) begin
-                r_sh_mid <= w_sh_step4;
-                r_shamt  <= r_shamt - 5'd4;
-            end else if (!w_sh_zero) begin
-                r_sh_mid <= w_sh_step1;
-                r_shamt  <= r_shamt - 5'd1;
-            end else begin
-                r_wb_b <= r_sh_mid;
-            end
+        if (r_st[S_SH1] && !w_sh_zero) begin
+            r_wb_b  <= w_sh_step1;
+            r_shamt <= r_shamt - 5'd1;
         end
 
         if (r_st[S_MEM_REQ]) begin
             o_axil_araddr <= {r_res_hi, r_res_lo[15:2], 2'b00};
-            o_axil_awaddr <= {r_res_hi, r_res_lo[15:2], 2'b00};
             case (r_funct3[1:0])
                 2'b00: begin
                     o_axil_wdata <= {4{r_op2[7:0]}};
@@ -634,16 +611,16 @@ module rv32i_turbo_core #(
         end
 
         if (r_st[S_LD_WAIT] && i_axil_rvalid) begin
-            r_mem_rdata <= i_axil_rdata;
+            r_ir <= i_axil_rdata;
         end
 
         if (r_st[S_LD_S1]) begin
             r_ld_byte <= c_ld_byte;
-            r_ld_half <= r_mem_byte_off[1] ? r_mem_rdata[31:16] : r_mem_rdata[15:0];
+            r_ld_half <= r_mem_byte_off[1] ? r_ir[31:16] : r_ir[15:0];
         end
 
         if (r_st[S_LD_S2]) begin
-            r_wb_ld <= c_ld_ext;
+            r_wb_a <= c_ld_ext;
         end
     end
 

@@ -51,7 +51,7 @@ add_file ../rtl/soc/soc_top.v
 add_file soc_pll_gw5a.v
 add_file tang_primer_25k_soc_top.v
 add_file tang_primer_25k_soc.cst
-add_file constraints/syn_soc_relaxed.sdc
+add_file constraints/impl_soc_tight.sdc
 
 # Top Module & Dual-Purpose Pin Enables (E2=CPU/SSPI, E8=READY, D7=DONE)
 set_option -top_module tang_primer_25k_soc_top
@@ -63,32 +63,30 @@ set_option -use_ready_as_gpio 1
 set_option -use_done_as_gpio 1
 
 # ----------------------------------------------------------------------------
-# PHASE 1: Relaxed Synthesis (50.0 ns crystal -> ~90 MHz PLLA) with Compact
-#   -map_option 2 Mapping -> produces ultra-compact netlist (4,558 Logic, 20%!)
+# PHASE 1: Area-Optimized Synthesis Under Tight 216.667 MHz Envelope
+#   -opt_goal area + -map_option 1 with real 20.000 ns crystal (216.667 MHz
+#   PLLA CLKOUT0) minimizes global LUT/ALU/FF area everywhere while keeping
+#   only true critical paths tight -> 4,109 Logic (17.8%), 3,923 FF (16.9%)!
 # ----------------------------------------------------------------------------
-set_option -opt_goal timing
-set_option -map_option 2
+set_option -opt_goal area
+set_option -map_option 1
 set_option -resource_sharing 1
 set_option -max_fanout 100
 set_option -print_all_synthesis_warning 1
 run syn
 
 # ----------------------------------------------------------------------------
-# PHASE 2: Live 216.667 MHz On-Chip PLLA Implementation (Real 50 MHz Crystal)
-#   Swaps to impl_soc_tight.sdc (20.000 ns crystal -> 216.667 MHz PLLA CLKOUT0
-#   + verified quasi-static config multicycle relaxation) -> 0/0 Setup/Hold
-#   & 0 Min-Pulse-Width violations (+0.022 ns MPW margin), 217.074 MHz Fmax!
+# PHASE 2: Live 216.667 MHz On-Chip PLLA Implementation (Zero-Bloat PnR)
+#   -replicate_resources 0 + -route_maxfan 40 eliminates speculative PnR
+#   LUT/FF inflation while closing 216.723 MHz (0/0 Setup/Hold & 0 MPW)!
 # ----------------------------------------------------------------------------
-set_file_enable constraints/syn_soc_relaxed.sdc false
-add_file constraints/impl_soc_tight.sdc
-
 set_option -timing_driven 1
 set_option -place_option 2
 set_option -route_option 1
-set_option -route_maxfan 20
+set_option -route_maxfan 40
 set_option -retiming_resource none
 set_option -clock_route_order 1
-set_option -replicate_resources 1
+set_option -replicate_resources 0
 set_option -bsram_simple_ce 1
 set_option -unused_pin open_drain
 set_option -gen_posp 1

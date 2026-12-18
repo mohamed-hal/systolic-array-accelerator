@@ -46,16 +46,26 @@ module ppu_vector #(
     output wire [N*DATA_W-1:0] o_dout_vec
 );
 
-localparam integer MUL_W   = ACC_W + M0_W;
-localparam integer PPU_LAT = (PIPE_DEEP != 0) ? 7 : 2;
+localparam integer MUL_W    = ACC_W + M0_W;
+localparam integer OVF_BITS = MUL_W - 1 - DATA_W;
+localparam integer PPU_LAT  = (PIPE_DEEP != 0) ? 6 : 2;
 
 reg  [PPU_LAT-1:0]       r_valid_pipe;
 reg  [PPU_LAT-1:0]       r_tlast_pipe;
 
+wire [OVF_BITS-1:0]      w_ovf_mask;
 wire signed [MUL_W-1:0]  w_stage1_data [0:N-1];
 wire signed [DATA_W-1:0] w_stage2_data [0:N-1];
 
 genvar                   ch;
+genvar                   m;
+
+// Shared pre-overflow mask (computed ONCE across all N channels!)
+generate
+    for (m = 0; m < OVF_BITS; m = m + 1) begin : gen_shared_ovf_mask
+        assign w_ovf_mask[m] = ({1'b0, i_quant_shift} <= m[SHIFT_W:0]);
+    end
+endgenerate
 
 // R10.3: tlast_out is qualified by valid_out from the aligned final stage
 assign o_valid_out = r_valid_pipe[PPU_LAT-1];
@@ -102,6 +112,7 @@ generate
             .i_soft_rst    (i_soft_rst),
             .i_datapath_en (i_datapath_en),
             .i_mul_in      (w_stage1_data[ch]),
+            .i_ovf_mask    (w_ovf_mask),
             .i_out_zp      ($signed(i_out_zp)),
             .i_quant_shift (i_quant_shift),
             .o_dout        (w_stage2_data[ch])

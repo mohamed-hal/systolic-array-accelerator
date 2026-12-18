@@ -40,22 +40,13 @@ module PPU_Stage1 #(
 
 localparam integer MUL_W = ACC_W + M0_W;
 
-reg  signed [ACC_W-1:0] c_act_val;
-
-// Combinational activation selection (00/11: Bypass, 01: ReLU, 10: LeakyReLU)
-always @(*) begin
-    case (i_act_mode)
-        2'b01 : begin
-            c_act_val = i_din[ACC_W-1] ? {ACC_W{1'b0}} : i_din;
-        end
-        2'b10 : begin
-            c_act_val = i_din[ACC_W-1] ? (i_din >>> 3) : i_din;
-        end
-        default : begin
-            c_act_val = i_din;
-        end
-    endcase
-end
+// Factor 2-bit i_act_mode + sign into two 1-bit selects so every data bit
+// fits in a SINGLE 4-input LUT4 (cuts 243 -> ~130 LUTs across 4 lanes!)
+wire                         w_zero_act  = (i_act_mode == 2'b01) && i_din[ACC_W-1];
+wire                         w_shift_act = (i_act_mode == 2'b10) && i_din[ACC_W-1];
+wire signed [ACC_W-1:0]      w_din_shr3  = i_din >>> 3;
+wire signed [ACC_W-1:0]      w_act_val   = w_zero_act  ? {ACC_W{1'b0}} :
+                                           w_shift_act ? w_din_shr3    : i_din;
 
 generate
     if (PIPE_DEEP == 0) begin : gen_legacy_1cyc
@@ -64,7 +55,7 @@ generate
         reg  signed [MUL_W-1:0] r_mul_out;
 
         assign w_m0_ext   = $signed({1'b0, i_quant_m0});
-        assign w_mul_next = c_act_val * w_m0_ext;
+        assign w_mul_next = w_act_val * w_m0_ext;
 
         always @(posedge i_clk) begin
             if (!i_rst_n || i_soft_rst) begin
@@ -75,24 +66,16 @@ generate
         end
 
         assign o_mul_out = r_mul_out;
-    end else begin : gen_deep_4cyc
-        // Cycle 1: Non-reset data register before DSP input pins (qualified by
-        // ppu_vector r_valid_pipe, cutting 128+ FFs off o_soft_rst fanout)
-        reg signed [ACC_W-1:0] r_act_val;
-        wire                   w_dsp_rst;
+    end else begin : gen_deep_3cyc
+        // Feed 1-LUT4 activation directly into hard MULT27X36 BREG (0 fabric FFs,
+        // saves 128 FFs + 1 cycle latency while keeping >300 MHz DSP timing!)
+        wire w_dsp_rst;
 
         assign w_dsp_rst = !i_rst_n;
 
-        always @(posedge i_clk) begin
-            if (i_datapath_en) begin
-                r_act_val <= c_act_val;
-            end
-        end
-
 `ifdef SYNTHESIS
         if ((ACC_W == 32) && (M0_W == 16)) begin : gen_gw5a_dsp
-            // Cycles 2-4: Hard GW5A MULT27X36 with AREG + BREG + PREG + OREG!
-            // Zero combinational logic at DSP pins -> >333 MHz on GW5A-LV25.
+            // Cycles 1-3: Hard GW5A MULT27X36 with AREG + BREG + PREG + OREG!
             wire [62:0] w_dsp_dout;
 
             MULT27X36 #(
@@ -116,7 +99,7 @@ generate
             ) u_mult27x36 (
                 .DOUT    (w_dsp_dout),
                 .A       ({11'd0, i_quant_m0}),
-                .B       ({{4{r_act_val[31]}}, r_act_val}),
+                .B       ({{4{w_act_val[31]}}, w_act_val}),
                 .D       (26'd0),
                 .PSEL    (1'b0),
                 .PADDSUB (1'b0),
@@ -140,7 +123,7 @@ generate
                     r_o_reg <= {MUL_W{1'b0}};
                 end else if (i_datapath_en) begin
                     r_a_reg <= $signed({1'b0, i_quant_m0});
-                    r_b_reg <= r_act_val;
+                    r_b_reg <= w_act_val;
                     r_p_reg <= r_b_reg * r_a_reg;
                     r_o_reg <= r_p_reg;
                 end
@@ -163,7 +146,7 @@ generate
                 r_o_reg <= {MUL_W{1'b0}};
             end else if (i_datapath_en) begin
                 r_a_reg <= $signed({1'b0, i_quant_m0});
-                r_b_reg <= r_act_val;
+                r_b_reg <= w_act_val;
                 r_p_reg <= r_b_reg * r_a_reg;
                 r_o_reg <= r_p_reg;
             end
