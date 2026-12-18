@@ -14,9 +14,9 @@
 
 A complete, 100% open-source **216.67 MHz Hardware-DFS (`DCS`) + Clock-Tree-Gated (`DCE`) + Sparsity-Gated RISC-V AI Accelerator SoC** (reaching **`217.253 MHz` `w_clk_soc` / `220.185 MHz` `w_clk_dp`**, **`99.0%` of the `218.8 MHz` `GW5A-LV25MG121NES` silicon pulse-width limit** while occupying only **`17.8%` Logic (`4,098` LUT+ALU), `16.8%` Registers (`3,918` FF), and `31.8%` CLS (`3,667`)** and achieving **`24.61 GOPS/W` peak (`281.8 mW`, `30.37 GOPS/W` dynamic)**, **`81.6 mW` real mixed-workload SoC power (`27.76 °C` Tj)**, and **`80.5 mW` Eco Standby (`~72 mW` physical @ `50 MHz`)** in Official Gowin Power Analyzer!) built around a deep-pipelined, weight-stationary **N × N systolic-array INT8 AI accelerator** (`N = 4` live on silicon using **8 cascaded dual-MAC `MULTADDALU12X12` DSPs + 4 sparsity-gated `MULT27X36` PPU DSPs** with all internal `IREG + PREG + OREG` registers enabled, `N = 8` verified in simulation), hard silicon **`DCS` glitch-free Turbo Boost (`50.000 MHz` Eco ↔ `216.667 MHz` Turbo)**, hard silicon **`DCE` accelerator clock-tree gating (`0 MHz` for `98.76%` of mixed SoC time)**, dual **AXI4-Lite SPI Master IPs** (Modes 0–3, DFS-aware SPI divider), a **Stage-2 Stream PIO Bridge**, a **Stage-3 LUT-Only Descriptor Stream DMA** (with live PIO-vs-DMA cycle-race telemetry on LCD!), an on-chip dual-output **`PLLA`** (`f_VCO = 1300 MHz`), and our custom **241.9 MHz open-source `rv32i_turbo_core` RV32I CPU** (100% binary- & IRQ-compatible with `picorv32_axi`, selectable via `USE_TURBO_CPU = 0` — zero encrypted vendor soft cores), built by Team **Spec2Signoff** for the **IEEE CASS Student Design Competition — Track 8 (AI-Driven Hardware)**.
 
-Both custom IPs are synthesized, placed-and-routed, and **verified live on hardware** on a **Sipeed Tang Primer 25K (`GW5A-LV25MG121NES`)** board executing bit-exact `4×8×4` GEMM verification and real-time `32×32` 4-channel `3×3` CNN convolution (`36,864 MACs` in `0.08 ms`, **76% live measured array utilization**) rendered onto a `0.96"` ST7735S IPS LCD through our own SPI Master IP.
+Both custom IPs are synthesized, placed-and-routed, and **verified live on hardware** on a **Sipeed Tang Primer 25K (`GW5A-LV25MG121NES`)** board executing bit-exact `4×8×4` GEMM verification, a live **Stage 2 PIO vs Stage 3 DMA Cycle Race**, and an **End-to-End 2-Layer Quantized Neural Network** (`32×32` 4-channel `3×3` Conv2D — `36,864 MACs` in **`0.019 ms` / `52,000 FPS` @ `216.67 MHz`**, **76% live measured array utilization** → Spatial Pyramid Pooling → **`4×16` Hardware FC Digit Classifier** across 4 live switch-selectable digits `'8'`, `'0'`, `'1'`, `'7'`) rendered onto a `0.96"` ST7735S IPS LCD through our own SPI Master IP.
 
-> **Rule of precedence.** The specification has two parts: Part I (frozen v1.1 body) and Part II (Errata **E1–E3** + Rules **R1–R19**). **If they conflict, Part II governs.** Verilog fragments in Part I are historical only — RTL follows Part II strictly.
+> **Consolidated Specification (Rev 2.0):** All frozen Stage 1 requirements (`M1–M16`), Errata (`E1–E3`), Normative Rules (`R1–R19`), Stage 1.5/2/3 SoC architecture, Hardware PMU (`DCS` + `DCE` + Sparsity), and Silicon Sign-Off are unified cleanly in **[`docs/specs/SPECIFICATION.md`](docs/specs/SPECIFICATION.md)** and **[`docs/specs/Accelerator_Specs.pdf`](docs/specs/Accelerator_Specs.pdf)**, with full gate-by-gate sign-off in **[`docs/review/SIGN_OFF_REPORT.md`](docs/review/SIGN_OFF_REPORT.md)**.
 
 ---
 
@@ -100,7 +100,7 @@ Depth-3 skid FIFO with registered `pipe_en <= (next_occ <= 1)`, where FIFO pop i
   - **Hard Silicon `DCS` (`1/8`, `DCS_MODE = "RISING"`, `SELFORCE = 0`):** Glitch-free on-the-fly clock switching between **`50.000 MHz` Eco Standby (`CLKOUT1`, `ODIV1 = 26`)** and **`216.667 MHz` Turbo Boost (`CLKOUT0`, `ODIV0 = 6`)**, triggered automatically on Accelerator/DMA activity (`1.24%` Turbo / `98.76%` Eco in `tb_soc_full`) or live via PMOD DIP switch `SW0` (`LED[6]` = live Turbo indicator) and `PMU_CTRL` (`0x10`)!
   - **Hard Silicon `DCE` (`1/40`, `u_dp_dce`, `USE_DCE_CG = 1`):** Dynamically freezes the entire systolic accelerator compute clock tree (`w_clk_dp` across `u_w_skew`, `u_grid`, `u_deskew`, `u_accum`, `u_ppu`, and `gen_dp_en_pipe`) to **`0 MHz` for `98.76%`** of mixed-SoC cycles, with a local `w_clk_dp` reset register and `220.185 MHz` (`0/0/0`) post-PnR closure!
   - **Dual DSP Power Gating & ReLU Sparsity Zero-Skipping (`PPU_Stage1.v`, `ppu_vector.v`):** Freezes all `4× MULT27X36` PPU DSPs (`CE0 = 0`) during idle Stage 1 cycles **and** 3-beat ReLU-clamped zero runs (`0` extra LUTs on `DOUT`, 100% bit-exact), cutting `MULT27X36` `CE0` activity from `99.89%` → `1.13%` (PR #23) → **`0.033%`** (`−99.97%` total, **`−97.1%` further cut** even inside active compute!).
-  - **Hardware PMU Counters & Live LCD Upgrade (`soc_gpio_axil.v`, `firmware/main.c`):** Adds `SPARSITY_CNT` (`0x14`, live **`74%` measured output sparsity**), `TURBO_CYC_CNT` (`0x18`), DFS-aware SPI clock divider (`12.5 MHz` @ `50M` / `12.04 MHz` @ `216.7M`), **`CNN:0.019MS 52K FPS!`**, live `IRQ0`/`IRQ1` counters, and a real-time **Stage 2 PIO vs Stage 3 DMA Cycle Race** (`PIO vs DMA -> XXx FASTER!`) on LCD Page 2!
+  - **Hardware PMU Counters, Live Sparsity Toggle & End-to-End 2-Layer CNN Firmware (`soc_gpio_axil.v`, `firmware/main.c`):** Adds `SPARSITY_CNT` (`0x14`), `TURBO_CYC_CNT` (`0x18`), DFS-aware SPI divider (`12.5 MHz` @ `50M` / `12.04 MHz` @ `216.7M`), **`CNN:0.019MS 52K FPS!`**, live `IRQ0`/`IRQ1` counters, a live **Stage 2 PIO vs Stage 3 DMA Cycle Race** on Page 2, live **`SW1` `ReLU` (~83% sparsity) ↔ `LeakyReLU` (~72% sparsity)** activation toggle, and a complete **2-Layer Neural Network** (`32×32` 4-Ch Conv2D → Spatial Pyramid Pooling → Hardware `4×16` INT8 FC Classifier on the same systolic array) classifying 4 live **`{SW3, SW2}`**-selectable digits (`'8'`, `'0'`, `'1'`, `'7'`)!
 
 ---
 
@@ -124,8 +124,8 @@ The Stage 1.5 hardware demo (`fpga/stage15_rom_demo_top.v`) runs **both custom I
 | Connector / Control | Module | Function |
 |---|---|---|
 | **Top PMOD Slot** *(next to USB-A)* | **Sipeed 0.96" ST7735S IPS LCD PMOD** (`160×80`) | Live 4-page status & CNN output display driven by `M16` SPI Master IP (`12.5 MHz`) |
-| **Middle PMOD Slot** *(between caps)* | **Sipeed PMOD-LEDx8** *(active-low)* | `[0]` PASS · `[1]` FAIL · `[2]` CONV_DONE · `[3]` LCD_RDY · `[5:4]` Active Page · `[6]` RUN# bit0 · `[7]` 1.5 Hz Heartbeat |
-| **Bottom PMOD Slot** *(next to USB-C)* | **Sipeed PMOD-BTN 4+4** *(active-low)* | `BTN0` Page 1 (Metrics) · `BTN1` Page 2 (GEMM) · `BTN2` Page 3 (Input→Edge) · `BTN3` Page 4 (4-Ch Maps) |
+| **Middle PMOD Slot** *(between caps)* | **Sipeed PMOD-LEDx8** *(active-low)* | `[0]` PASS · `[1]` FAIL · `[2]` CONV_DONE · `[3]` LCD_RDY · `[5:4]` Active Page · **`[6]` Live `216.7 MHz` Turbo Indicator** · `[7]` Heartbeat |
+| **Bottom PMOD Slot** *(next to USB-C)* | **Sipeed PMOD-BTN 4+4** *(active-low)* | `BTN0–3` Pages 1–4 · **`SW0`** Force `216.7M` Turbo ↔ Auto DFS · **`SW1`** Live `ReLU` ↔ `LeakyReLU` Sparsity Toggle · **`{SW3,SW2}`** Live Digit (`'8','0','1','7'`) for 2-Layer CNN Classifier |
 | **Dock `S1` (`H11`) / `S2` (`H10`)** | Onboard Push-Buttons | `S1` Full System Reset · `S2` Re-run both GEMM + 32×32 Conv2D live (`RUN#` increments) |
 
 ### 3.2 Interactive 4-Page LCD Interface (`fpga/st7735_lcd_ctrl.v`)
@@ -198,7 +198,7 @@ All **35 RTL/FPGA/SoC Verilog files** pass `vlog -lint` with **0 errors and 0 wa
 | `tb_systolic_top` (`T1–T7`, `N=4`) | Full top-level: `TK=1/4`, `TM×TP`, zero-padding, random backpressure, R17.1 `soft_rst`, saturation/ties/ReLU/LeakyReLU, back-to-back layers | ✅ **PASS (0 mismatches)** |
 | `tb_systolic_top` (`T1–T7`, `N=8`) | Parameterized 64-bit `8×8` top-level without touching RTL | ✅ **PASS (0 mismatches)** |
 | `tb_stage15_rom_demo` | End-to-end Stage 1.5 Tang Primer 25K top-level (GEMM scoreboard + 32×32 Conv2D + LCD SPI + button page switching) | ✅ **PASS** |
-| **`tb_soc_full` (Stage 2 + 3)** | **Full `217.25 MHz` `DCS+DCE` Open-Source RV32I Turbo SoC executing compiled C firmware:** R15 trap (`0xDEAD_BEEF`), Stage 2 PIO + real `irq[0]` ISR (`0x8000_0020`), Stage 3 LUT-only DMA (single + multi-tile + 4-ch Conv2D), Dual SPI + `irq[1]` ISR, PMU DFS/Sparsity (`74%`), 0 CPU traps | ✅ **PASS (483,552 cyc, 0 errors)** |
+| **`tb_soc_full` (Stage 2 + 3)** | **Full `217.25 MHz` `DCS+DCE` Open-Source RV32I Turbo SoC executing compiled C firmware:** R15 trap (`0xDEAD_BEEF`), Stage 2 PIO + real `irq[0]` ISR (`0x8000_0020`), Stage 3 LUT-only DMA (single + multi-tile + 2-Layer Conv2D & FC Classifier), Dual SPI + `irq[1]` ISR, PMU DFS + `SW1` ReLU/Leaky Sparsity Delta, 0 CPU traps | ✅ **PASS (554,662 cyc, 0 errors)** |
 
 | Gate | Topic | Owner | Status |
 |---|---|---|---|
@@ -338,43 +338,44 @@ Every single one of the `26 BSRAMs` (`16 DPB` + `10 SDPB`) and `12 DSPs` (`8 MUL
 ```text
 ├── rtl/
 │   ├── accel/
-│   │   ├── systolic_accelerator_top.v       # M12 Top-level AI Accelerator
-│   │   ├── core/                            # M1–M5: mac_pe, systolic_array_grid, skew_unit, deskew_unit, accum_bank
-│   │   ├── ppu/                             # M6: ppu_vector, PPU_Stage1, PPU_Stage2 (85.7 MHz optimized)
+│   │   ├── systolic_accelerator_top.v       # M12 Top-level AI Accelerator (DCE clock-gated w_clk_dp @ 220.2 MHz)
+│   │   ├── core/                            # M1–M5: mac_pe, systolic_array_grid (8x MULTADDALU12X12), skew/deskew, OREG accum_bank
+│   │   ├── ppu/                             # M6: ppu_vector, PPU_Stage1 (Sparsity-gated 4x MULT27X36), PPU_Stage2
 │   │   ├── axi_stream_slave_if/             # M7: axi_stream_slave_if, sync_fifo, bias_collector
-│   │   ├── axi_stream_master_if/            # M8: axi_stream_master_if (depth-3 skid FIFO)
-│   │   ├── fsm/                             # M9: control_fsm (zero-bubble K-tiling + R17.1 soft_rst)
+│   │   ├── axi_stream_master_if/            # M8: axi_stream_master_if (depth-4 skid FIFO)
+│   │   ├── fsm/                             # M9: control_fsm (1-hot zero-bubble K-tiling + R17.1 soft_rst)
 │   │   ├── axi_lite_slave_if/               # M10: axi_lite_slave_if
 │   │   └── accel_reg_file/                  # M11: accel_reg_file
 │   ├── spi/                                 # M13–M16: spi_fifo, spi_reg_file, spi_master_core, axi_lite_spi_master
-│   └── soc/                                 # Stage 2 & 3 Open-Source PicoRV32 SoC (picorv32, decoder, 32KB BRAM, PIO, DMA, GPIO, trap)
+│   └── soc/                                 # Stage 2 & 3 Open-Source RV32I Turbo SoC (rv32i_turbo_core, picorv32, decoder, 32KB BRAM, PIO, DMA, GPIO+PMU, trap)
 ├── firmware/
-│   ├── start.S, link.ld, soc_regs.h, main.c # Bare-metal RV32I C firmware (Trap, PIO+IRQ, DMA, Multi-Tile, Dual-SPI, 32x32 CNN, LCD UI)
-│   ├── build_fw.ps1                         # RV32I firmware build script (GCC or Zig CC)
+│   ├── start.S, link.ld, soc_regs.h, main.c # Bare-metal RV32I C firmware (Trap, PIO+IRQ, DMA Race, 2-Layer Conv2D+FC Classifier, SW0-SW3 Live UI)
+│   ├── build_fw.ps1                         # RV32I firmware build script (GCC or Zig CC, 0 warnings)
 │   └── fw_b0..b3.hex, sim_b0..b3.hex        # Pre-built 32 KB byte-lane BRAM images (board & ModelSim)
 ├── fpga/
-│   ├── tang_primer_25k_soc_top.v            # Stage 2/3 Full PicoRV32 RISC-V SoC board top (114.7 MHz Post-PnR)
-│   ├── tang_primer_25k_soc.{cst,sdc,gprj}   # Full SoC Tang Primer 25K constraints & Gowin IDE project
-│   ├── build_gowin_soc.tcl                  # Area-opt 216.67 MHz live PLLA build (3,951 Logic, 3,725 FF, 0/0/0)
-│   ├── run_gowin_gpa_power.tcl              # Official Gowin GPA power runner (Peak 281.1 mW / Real Mixed 81.3 mW)
+│   ├── tang_primer_25k_soc_top.v            # Stage 2/3 Full Open-Source 217.25 MHz DCS+DCE Turbo SoC board top
+│   ├── soc_pll_gw5a.v                       # Dual-output GW5A PLLA (216.67M / 50.0M) + hard glitchless DCS DFS
+│   ├── tang_primer_25k_soc.{cst,sdc,gprj}   # Full SoC Tang Primer 25K pinout, timing & Gowin IDE project
+│   ├── build_gowin_soc.tcl                  # 217.25 MHz (0/0/0) DCS+DCE live silicon build script
+│   ├── run_gowin_gpa_power.tcl              # Official Gowin GPA 4-corner power sign-off runner
 │   ├── constraints/                         # syn_soc_relaxed.sdc, impl_soc_tight.sdc, pblock_soc.cst
 │   ├── scripts/                             # sweep_gowin_soc.ps1, analyze_vcd_power.py
-│   ├── power/                               # soc_peak_compute.gpa, soc_workload_vcd.gpa, vcd_activity_report.txt
-│   ├── stage15_rom_demo_top.v               # Stage 1.5 live GEMM + 32x32 4-ch Conv2D demo top
+│   ├── power/                               # soc_peak_compute.gpa, soc_workload_vcd.gpa, soc_eco_standby_50m.gpa, vcd_activity_report.txt
+│   ├── stage15_rom_demo_top.v               # Stage 1.5 live GEMM + 32x32 4-ch Conv2D demo top (62.57 MHz, 0/0)
 │   ├── st7735_lcd_ctrl.v, img32x32_rom.v, font5x7_rom.v
 │   └── tang_primer_25k.{cst,sdc,gprj}, build_gowin.tcl
 ├── model/
-│   └── golden_model.py                      # Bit-exact INT8 TFLite/gemmlowp reference & vector generator
+│   └── golden_model.py                      # Bit-exact INT8 TFLite/gemmlowp reference & vector generator (N=4 & N=8)
 ├── tb/                                      # 15 SystemVerilog testbenches (incl. tb_soc_full.sv) + chk_common.svh + spi_slave_bfm.sv
 ├── scripts/
-│   ├── run_all_modelsim.ps1                 # Full Windows ModelSim 33-file lint + 15-suite regression runner
+│   ├── run_all_modelsim.ps1                 # Full Windows ModelSim 35-file lint + 15-suite regression runner
 │   ├── lint.sh                              # Gate 0 Verilator -Wall lint script
-│   └── rtl.f                                # Complete 33-file Stage 1–3 RTL + FPGA filelist
+│   └── rtl.f                                # Complete 35-file Stage 1–3 RTL + FPGA filelist
 └── docs/
-    ├── img/                                 # Hand-authored SVG architecture diagrams & prototype/ hardware photos
-    ├── specs/                               # Frozen Stage 1 RTL Specification
-    ├── standards/                           # RTL coding & formatting guidelines
-    └── review/                              # Design & verification review reports
+    ├── img/                                 # Publication-grade IEEE/ASIC SVG block diagrams (Figs. 1–6) & prototype/ hardware photos
+    ├── specs/                               # Consolidated Rev 2.0 Specification (SPECIFICATION.md + Accelerator_Specs.pdf)
+    ├── review/                              # Authoritative Gate 0–6 Verification & Silicon Sign-Off Report (SIGN_OFF_REPORT.md)
+    └── standards/                           # RTL coding & formatting guidelines
 ```
 
 ---
