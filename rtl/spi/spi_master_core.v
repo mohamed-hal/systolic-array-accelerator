@@ -44,7 +44,7 @@ module spi_master_core #(
     input  wire [SPI_W-1:0] i_tx_data,
 
     // Data Outputs
-    output reg  [SPI_W-1:0] o_rx_data
+    output wire [SPI_W-1:0] o_rx_data
 );
 
 // ------------------------------------------------------------------------
@@ -105,6 +105,7 @@ assign w_next_is_rising = ~o_spi_sclk;
 assign w_is_sample_edge = w_sample_rising ? w_next_is_rising : ~w_next_is_rising;
 assign w_is_drive_edge  = ~w_is_sample_edge;
 assign w_tick           = r_div_tick;
+assign o_rx_data        = r_rx_shreg;
 
 // ------------------------------------------------------------------------
 // Combinational & Sequential always Blocks
@@ -127,7 +128,6 @@ always @(posedge i_clk) begin
         r_dly_cnt         <= 2'd0;
         o_spi_sclk        <= 1'b0;
         o_spi_mosi        <= 1'b0;
-        o_rx_data         <= {SPI_W{1'b0}};
         o_rx_done         <= 1'b0;
         o_busy            <= 1'b0;
     end else begin
@@ -141,7 +141,6 @@ always @(posedge i_clk) begin
                 r_cap_pending <= 1'b0;
                 r_dly_cnt     <= 2'd0;
                 if (r_state == ST_FINISH) begin
-                    o_rx_data <= {r_rx_shreg[SPI_W-2:0], i_spi_miso};
                     o_rx_done <= 1'b1;
                     o_busy    <= 1'b0;
                     r_state   <= ST_IDLE;
@@ -203,7 +202,6 @@ always @(posedge i_clk) begin
 
                     if (r_edge_cnt == EDGE_LAST) begin
                         if (w_is_sample_edge && (r_sample_delay == 2'd0)) begin
-                            o_rx_data <= {r_rx_shreg[SPI_W-2:0], i_spi_miso};
                             o_rx_done <= 1'b1;
                             o_busy    <= 1'b0;
                             r_state   <= ST_IDLE;
@@ -212,7 +210,6 @@ always @(posedge i_clk) begin
                         end else if (r_cap_pending) begin
                             r_state <= ST_FINISH;
                         end else begin
-                            o_rx_data <= r_rx_shreg;
                             o_rx_done <= 1'b1;
                             o_busy    <= 1'b0;
                             r_state   <= ST_IDLE;

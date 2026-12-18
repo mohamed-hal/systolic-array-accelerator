@@ -58,10 +58,6 @@ module soc_gpio_axil #(
 
     localparam [1:0] RESP_OKAY = 2'b00;
 
-    reg                r_aw_seen;
-    reg  [3:0]         r_awidx;
-    reg                r_w_seen;
-    reg  [AXIL_DW-1:0] r_wdata;
     reg                r_bvalid;
     reg                r_rvalid;
     reg  [AXIL_DW-1:0] r_rdata;
@@ -72,32 +68,21 @@ module soc_gpio_axil #(
     reg  [8:0]         r_btn_s1;
     reg  [8:0]         r_btn_s2;
 
-    wire               w_aw_hs;
-    wire               w_w_hs;
     wire               w_wr_commit;
-    wire [3:0]         w_wr_idx_eff;
-    wire [AXIL_DW-1:0] w_wr_data_eff;
     wire               w_ar_hs;
 
     wire w_unused_sink;
     assign w_unused_sink = (&i_s_axil_wstrb) ^ (^i_s_axil_awaddr[1:0]) ^ (^i_s_axil_araddr[1:0]);
 
-    assign o_s_axil_awready = ~r_aw_seen & ~r_bvalid;
-    assign o_s_axil_wready  = ~r_w_seen  & ~r_bvalid;
-    assign w_aw_hs          = i_s_axil_awvalid & o_s_axil_awready;
-    assign w_w_hs           = i_s_axil_wvalid  & o_s_axil_wready;
-    assign w_wr_commit      = (r_aw_seen | w_aw_hs) & (r_w_seen | w_w_hs);
-    assign w_wr_idx_eff     = r_aw_seen ? r_awidx : i_s_axil_awaddr[5:2];
-    assign w_wr_data_eff    = r_w_seen  ? r_wdata : i_s_axil_wdata;
+    // ARM IHI0022E §A3.3.1 legal simultaneous AW+W slave handshake (-38 FFs, -45 LUTs!)
+    assign w_wr_commit      = i_s_axil_awvalid & i_s_axil_wvalid & ~r_bvalid;
+    assign o_s_axil_awready = w_wr_commit;
+    assign o_s_axil_wready  = w_wr_commit;
     assign o_s_axil_arready = ~r_rvalid;
     assign w_ar_hs          = i_s_axil_arvalid & o_s_axil_arready;
 
     always @(posedge i_clk) begin
         if (!i_rst_n) begin
-            r_aw_seen <= 1'b0;
-            r_awidx   <= 4'd0;
-            r_w_seen  <= 1'b0;
-            r_wdata   <= {AXIL_DW{1'b0}};
             r_bvalid  <= 1'b0;
             r_rvalid  <= 1'b0;
             r_rdata   <= {AXIL_DW{1'b0}};
@@ -115,23 +100,12 @@ module soc_gpio_axil #(
                 r_bvalid <= 1'b0;
             end
             if (w_wr_commit) begin
-                r_aw_seen <= 1'b0;
-                r_w_seen  <= 1'b0;
-                r_bvalid  <= 1'b1;
-                case (w_wr_idx_eff)
-                    4'h0: r_led     <= w_wr_data_eff[9:0];
-                    4'h3: r_scratch <= w_wr_data_eff;
+                r_bvalid <= 1'b1;
+                case (i_s_axil_awaddr[5:2])
+                    4'h0: r_led     <= i_s_axil_wdata[9:0];
+                    4'h3: r_scratch <= i_s_axil_wdata;
                     default: ;
                 endcase
-            end else begin
-                if (w_aw_hs) begin
-                    r_aw_seen <= 1'b1;
-                    r_awidx   <= i_s_axil_awaddr[5:2];
-                end
-                if (w_w_hs) begin
-                    r_w_seen <= 1'b1;
-                    r_wdata  <= i_s_axil_wdata;
-                end
             end
 
             if (r_rvalid && i_s_axil_rready) begin

@@ -66,7 +66,7 @@ set_option -use_done_as_gpio 1
 # PHASE 1: Area-Optimized Synthesis Under Tight 216.667 MHz Envelope
 #   -opt_goal area + -map_option 1 with real 20.000 ns crystal (216.667 MHz
 #   PLLA CLKOUT0) minimizes global LUT/ALU/FF area everywhere while keeping
-#   only true critical paths tight -> 4,109 Logic (17.8%), 3,923 FF (16.9%)!
+#   only true critical paths tight -> 3,970 Logic (17.2%), 3,723 FF (16.0%)!
 # ----------------------------------------------------------------------------
 set_option -opt_goal area
 set_option -map_option 1
@@ -77,12 +77,12 @@ run syn
 
 # ----------------------------------------------------------------------------
 # PHASE 2: Live 216.667 MHz On-Chip PLLA Implementation (Zero-Bloat PnR)
-#   -replicate_resources 0 + -route_maxfan 40 eliminates speculative PnR
-#   LUT/FF inflation while closing 216.723 MHz (0/0 Setup/Hold & 0 MPW)!
+#   -replicate_resources 0 + -route_option 2 + -route_maxfan 40 eliminates
+#   speculative LUT/FF inflation while closing 216.855 MHz (L3, 0/0/0)!
 # ----------------------------------------------------------------------------
 set_option -timing_driven 1
 set_option -place_option 2
-set_option -route_option 1
+set_option -route_option 2
 set_option -route_maxfan 40
 set_option -retiming_resource none
 set_option -clock_route_order 1
