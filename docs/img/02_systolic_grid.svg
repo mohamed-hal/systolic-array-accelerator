@@ -1,129 +1,322 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 850" width="1200" height="850" font-family="Segoe UI, Helvetica, Arial, sans-serif" xmlns:c2pa="http://c2pa.org/manifest"><defs><marker id="ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#334155"/></marker><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#dc2626"/></marker><marker id="ao" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#ea580c"/></marker><marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#16a34a"/></marker><marker id="ap" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7c3aed"/></marker><marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker></defs><rect width="100%" height="100%" fill="#ffffff"/>
-<text x="600" y="26" font-size="17" text-anchor="middle" fill="#334155" font-weight="700">2D weight-stationary systolic grid (N = 4) with skew / deskew</text>
-<text x="10" y="212" font-size="11" text-anchor="start" fill="#334155" font-weight="700">act_skew (M3)</text>
-<text x="10" y="226" font-size="10" text-anchor="start" fill="#334155">lane r delayed r cycles</text>
-<text x="10" y="100" font-size="11" text-anchor="start" fill="#334155" font-weight="700">w_skew (M3)</text>
-<text x="10" y="114" font-size="10" text-anchor="start" fill="#334155">col c delayed c cycles</text>
-<text x="10" y="286.0" font-size="10" text-anchor="start" fill="#334155">act[0]</text>
-<path d="M60 282.0 H280" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)"/>
-<text x="10" y="386.0" font-size="10" text-anchor="start" fill="#334155">act[1]</text>
-<path d="M60 382.0 H280" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)"/>
-<rect x="108.0" y="370.0" width="24" height="24" rx="3" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/><text x="120" y="386.0" font-size="10" text-anchor="middle" fill="#92400e" font-weight="700">D</text>
-<text x="10" y="486.0" font-size="10" text-anchor="start" fill="#334155">act[2]</text>
-<path d="M60 482.0 H280" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)"/>
-<rect x="108.0" y="470.0" width="24" height="24" rx="3" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/><text x="120" y="486.0" font-size="10" text-anchor="middle" fill="#92400e" font-weight="700">D</text>
-<rect x="150.0" y="470.0" width="24" height="24" rx="3" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/><text x="162" y="486.0" font-size="10" text-anchor="middle" fill="#92400e" font-weight="700">D</text>
-<text x="10" y="586.0" font-size="10" text-anchor="start" fill="#334155">act[3]</text>
-<path d="M60 582.0 H280" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)"/>
-<rect x="108.0" y="570.0" width="24" height="24" rx="3" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/><text x="120" y="586.0" font-size="10" text-anchor="middle" fill="#92400e" font-weight="700">D</text>
-<rect x="150.0" y="570.0" width="24" height="24" rx="3" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/><text x="162" y="586.0" font-size="10" text-anchor="middle" fill="#92400e" font-weight="700">D</text>
-<rect x="192.0" y="570.0" width="24" height="24" rx="3" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/><text x="204" y="586.0" font-size="10" text-anchor="middle" fill="#92400e" font-weight="700">D</text>
-<text x="370" y="62" font-size="10" text-anchor="middle" fill="#334155">w_in[0]</text>
-<path d="M370 70 V250" fill="none" stroke="#16a34a" stroke-width="1.8" marker-end="url(#ag)"/>
-<path d="M370 328 V350" fill="none" stroke="#16a34a" stroke-width="1.8" marker-end="url(#ag)"/>
-<path d="M370 428 V450" fill="none" stroke="#16a34a" stroke-width="1.8" marker-end="url(#ag)"/>
-<path d="M370 528 V550" fill="none" stroke="#16a34a" stroke-width="1.8" marker-end="url(#ag)"/>
-<rect x="280" y="250" width="110" height="64" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="1.8"/><text x="335.0" y="286.2" font-size="12" text-anchor="middle" fill="#0f172a" font-weight="700">PE[0][0]</text>
-<path d="M390 282.0 H430" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)"/>
-<path d="M335 314 V350" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)"/>
-<rect x="280" y="350" width="110" height="64" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="1.8"/><text x="335.0" y="386.2" font-size="12" text-anchor="middle" fill="#0f172a" font-weight="700">PE[1][0]</text>
-<path d="M390 382.0 H430" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)"/>
-<path d="M335 414 V450" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)"/>
-<rect x="280" y="450" width="110" height="64" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="1.8"/><text x="335.0" y="486.2" font-size="12" text-anchor="middle" fill="#0f172a" font-weight="700">PE[2][0]</text>
-<path d="M390 482.0 H430" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)"/>
-<path d="M335 514 V550" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)"/>
-<rect x="280" y="550" width="110" height="64" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="1.8"/><text x="335.0" y="586.2" font-size="12" text-anchor="middle" fill="#0f172a" font-weight="700">PE[3][0]</text>
-<path d="M390 582.0 H430" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)"/>
-<text x="335" y="242" font-size="9" text-anchor="middle" fill="#94a3b8">psum_top = 0</text>
-<path d="M335 614 V800" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)"/>
-<rect x="323.0" y="638.0" width="24" height="24" rx="3" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/><text x="335" y="654" font-size="10" text-anchor="middle" fill="#92400e" font-weight="700">D</text>
-<rect x="323.0" y="672.0" width="24" height="24" rx="3" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/><text x="335" y="688" font-size="10" text-anchor="middle" fill="#92400e" font-weight="700">D</text>
-<rect x="323.0" y="706.0" width="24" height="24" rx="3" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/><text x="335" y="722" font-size="10" text-anchor="middle" fill="#92400e" font-weight="700">D</text>
-<text x="335" y="822" font-size="10" text-anchor="middle" fill="#334155">dout[0]</text>
-<text x="520" y="62" font-size="10" text-anchor="middle" fill="#334155">w_in[1]</text>
-<path d="M520 70 V250" fill="none" stroke="#16a34a" stroke-width="1.8" marker-end="url(#ag)"/>
-<rect x="508.0" y="178.0" width="24" height="24" rx="3" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/><text x="520" y="194" font-size="10" text-anchor="middle" fill="#92400e" font-weight="700">D</text>
-<path d="M520 328 V350" fill="none" stroke="#16a34a" stroke-width="1.8" marker-end="url(#ag)"/>
-<path d="M520 428 V450" fill="none" stroke="#16a34a" stroke-width="1.8" marker-end="url(#ag)"/>
-<path d="M520 528 V550" fill="none" stroke="#16a34a" stroke-width="1.8" marker-end="url(#ag)"/>
-<rect x="430" y="250" width="110" height="64" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="1.8"/><text x="485.0" y="286.2" font-size="12" text-anchor="middle" fill="#0f172a" font-weight="700">PE[0][1]</text>
-<path d="M540 282.0 H580" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)"/>
-<path d="M485 314 V350" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)"/>
-<rect x="430" y="350" width="110" height="64" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="1.8"/><text x="485.0" y="386.2" font-size="12" text-anchor="middle" fill="#0f172a" font-weight="700">PE[1][1]</text>
-<path d="M540 382.0 H580" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)"/>
-<path d="M485 414 V450" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)"/>
-<rect x="430" y="450" width="110" height="64" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="1.8"/><text x="485.0" y="486.2" font-size="12" text-anchor="middle" fill="#0f172a" font-weight="700">PE[2][1]</text>
-<path d="M540 482.0 H580" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)"/>
-<path d="M485 514 V550" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)"/>
-<rect x="430" y="550" width="110" height="64" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="1.8"/><text x="485.0" y="586.2" font-size="12" text-anchor="middle" fill="#0f172a" font-weight="700">PE[3][1]</text>
-<path d="M540 582.0 H580" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)"/>
-<text x="485" y="242" font-size="9" text-anchor="middle" fill="#94a3b8">psum_top = 0</text>
-<path d="M485 614 V800" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)"/>
-<rect x="473.0" y="638.0" width="24" height="24" rx="3" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/><text x="485" y="654" font-size="10" text-anchor="middle" fill="#92400e" font-weight="700">D</text>
-<rect x="473.0" y="672.0" width="24" height="24" rx="3" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/><text x="485" y="688" font-size="10" text-anchor="middle" fill="#92400e" font-weight="700">D</text>
-<text x="485" y="822" font-size="10" text-anchor="middle" fill="#334155">dout[1]</text>
-<text x="670" y="62" font-size="10" text-anchor="middle" fill="#334155">w_in[2]</text>
-<path d="M670 70 V250" fill="none" stroke="#16a34a" stroke-width="1.8" marker-end="url(#ag)"/>
-<rect x="658.0" y="178.0" width="24" height="24" rx="3" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/><text x="670" y="194" font-size="10" text-anchor="middle" fill="#92400e" font-weight="700">D</text>
-<rect x="658.0" y="144.0" width="24" height="24" rx="3" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/><text x="670" y="160" font-size="10" text-anchor="middle" fill="#92400e" font-weight="700">D</text>
-<path d="M670 328 V350" fill="none" stroke="#16a34a" stroke-width="1.8" marker-end="url(#ag)"/>
-<path d="M670 428 V450" fill="none" stroke="#16a34a" stroke-width="1.8" marker-end="url(#ag)"/>
-<path d="M670 528 V550" fill="none" stroke="#16a34a" stroke-width="1.8" marker-end="url(#ag)"/>
-<rect x="580" y="250" width="110" height="64" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="1.8"/><text x="635.0" y="286.2" font-size="12" text-anchor="middle" fill="#0f172a" font-weight="700">PE[0][2]</text>
-<path d="M690 282.0 H730" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)"/>
-<path d="M635 314 V350" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)"/>
-<rect x="580" y="350" width="110" height="64" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="1.8"/><text x="635.0" y="386.2" font-size="12" text-anchor="middle" fill="#0f172a" font-weight="700">PE[1][2]</text>
-<path d="M690 382.0 H730" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)"/>
-<path d="M635 414 V450" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)"/>
-<rect x="580" y="450" width="110" height="64" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="1.8"/><text x="635.0" y="486.2" font-size="12" text-anchor="middle" fill="#0f172a" font-weight="700">PE[2][2]</text>
-<path d="M690 482.0 H730" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)"/>
-<path d="M635 514 V550" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)"/>
-<rect x="580" y="550" width="110" height="64" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="1.8"/><text x="635.0" y="586.2" font-size="12" text-anchor="middle" fill="#0f172a" font-weight="700">PE[3][2]</text>
-<path d="M690 582.0 H730" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)"/>
-<text x="635" y="242" font-size="9" text-anchor="middle" fill="#94a3b8">psum_top = 0</text>
-<path d="M635 614 V800" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)"/>
-<rect x="623.0" y="638.0" width="24" height="24" rx="3" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/><text x="635" y="654" font-size="10" text-anchor="middle" fill="#92400e" font-weight="700">D</text>
-<text x="635" y="822" font-size="10" text-anchor="middle" fill="#334155">dout[2]</text>
-<text x="820" y="62" font-size="10" text-anchor="middle" fill="#334155">w_in[3]</text>
-<path d="M820 70 V250" fill="none" stroke="#16a34a" stroke-width="1.8" marker-end="url(#ag)"/>
-<rect x="808.0" y="178.0" width="24" height="24" rx="3" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/><text x="820" y="194" font-size="10" text-anchor="middle" fill="#92400e" font-weight="700">D</text>
-<rect x="808.0" y="144.0" width="24" height="24" rx="3" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/><text x="820" y="160" font-size="10" text-anchor="middle" fill="#92400e" font-weight="700">D</text>
-<rect x="808.0" y="110.0" width="24" height="24" rx="3" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/><text x="820" y="126" font-size="10" text-anchor="middle" fill="#92400e" font-weight="700">D</text>
-<path d="M820 328 V350" fill="none" stroke="#16a34a" stroke-width="1.8" marker-end="url(#ag)"/>
-<path d="M820 428 V450" fill="none" stroke="#16a34a" stroke-width="1.8" marker-end="url(#ag)"/>
-<path d="M820 528 V550" fill="none" stroke="#16a34a" stroke-width="1.8" marker-end="url(#ag)"/>
-<rect x="730" y="250" width="110" height="64" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="1.8"/><text x="785.0" y="286.2" font-size="12" text-anchor="middle" fill="#0f172a" font-weight="700">PE[0][3]</text>
-<path d="M785 314 V350" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)"/>
-<rect x="730" y="350" width="110" height="64" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="1.8"/><text x="785.0" y="386.2" font-size="12" text-anchor="middle" fill="#0f172a" font-weight="700">PE[1][3]</text>
-<path d="M785 414 V450" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)"/>
-<rect x="730" y="450" width="110" height="64" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="1.8"/><text x="785.0" y="486.2" font-size="12" text-anchor="middle" fill="#0f172a" font-weight="700">PE[2][3]</text>
-<path d="M785 514 V550" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)"/>
-<rect x="730" y="550" width="110" height="64" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="1.8"/><text x="785.0" y="586.2" font-size="12" text-anchor="middle" fill="#0f172a" font-weight="700">PE[3][3]</text>
-<text x="785" y="242" font-size="9" text-anchor="middle" fill="#94a3b8">psum_top = 0</text>
-<path d="M785 614 V800" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)"/>
-<text x="785" y="822" font-size="10" text-anchor="middle" fill="#334155">dout[3]</text>
-<text x="1030" y="86" font-size="10" text-anchor="middle" fill="#334155"></text>
-<rect x="20" y="640" width="230" height="170" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="1.8"/><text x="135.0" y="686.5" font-size="10" text-anchor="middle" fill="#0f172a" font-weight="700">Control rides with data</text><text x="135.0" y="700.5" font-size="9" text-anchor="middle" fill="#475569">lane = {load_w, swap_w, act[7:0]}</text><text x="135.0" y="714.5" font-size="9" text-anchor="middle" fill="#475569">10 b per act_skew lane</text><text x="135.0" y="728.5" font-size="9" text-anchor="middle" fill="#475569">load_w → w_shadow  (t = r + c)</text><text x="135.0" y="742.5" font-size="9" text-anchor="middle" fill="#475569">swap_w → w_active</text><text x="135.0" y="756.5" font-size="9" text-anchor="middle" fill="#475569">D = datapath_en-gated flip-flop</text><text x="135.0" y="770.5" font-size="9" text-anchor="middle" fill="#475569">deskew (M4): col c delayed N−1−c</text>
-<rect x="890" y="150" width="290" height="420" rx="10" fill="none" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="8 5"/>
-<text x="1035" y="170" font-size="13" text-anchor="middle" fill="#334155" font-weight="700">mac_pe (M1) — inset</text>
-<rect x="910" y="206" width="110" height="40" rx="8" fill="#dbeafe" stroke="#2563eb" stroke-width="1.8"/><text x="965.0" y="230.2" font-size="12" text-anchor="middle" fill="#0f172a" font-weight="700">w_shadow</text>
-<rect x="1050" y="206" width="110" height="40" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="1.8"/><text x="1105.0" y="230.2" font-size="12" text-anchor="middle" fill="#0f172a" font-weight="700">w_active</text>
-<path d="M965 180 V206" fill="none" stroke="#16a34a" stroke-width="1.8" marker-end="url(#ag)"/>
-<text x="972" y="193" font-size="9" text-anchor="start" fill="#334155">w_col_in (on load_w)</text>
-<path d="M1020 226 H1050" fill="none" stroke="#ea580c" stroke-width="1.8" marker-end="url(#ao)"/>
-<text x="1035" y="200" font-size="9" text-anchor="middle" fill="#ea580c">swap_w</text>
-<rect x="920" y="290" width="240" height="40" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="1.8"/><text x="1040.0" y="313.5" font-size="10" text-anchor="middle" fill="#0f172a" font-weight="700">w_used = swap_w ? shadow : active</text>
-<path d="M965 246 V290" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)"/>
-<path d="M1105 246 V290" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)"/>
-<rect x="920" y="365" width="110" height="44" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="1.8"/><text x="975.0" y="390.85" font-size="11" text-anchor="middle" fill="#0f172a" font-weight="700">× (8×8 signed)</text>
-<rect x="1070" y="365" width="90" height="44" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="1.8"/><text x="1115.0" y="390.85" font-size="11" text-anchor="middle" fill="#0f172a" font-weight="700">+ psum_in</text>
-<path d="M975 330 V365" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)"/>
-<path d="M895 387 H920" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)"/>
-<text x="905" y="381" font-size="9" text-anchor="middle" fill="#334155">act_in</text>
-<path d="M1030 387 H1070" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)"/>
-<rect x="1070" y="440" width="90" height="40" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="1.8"/><text x="1115.0" y="463.5" font-size="10" text-anchor="middle" fill="#0f172a" font-weight="700">psum_out reg</text>
-<path d="M1115 409 V440" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)"/>
-<path d="M1115 480 V562" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)"/>
-<text x="1122" y="520" font-size="9" text-anchor="start" fill="#334155">psum ↓</text>
-<rect x="910" y="500" width="150" height="54" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="1.8"/><text x="985.0" y="523.5" font-size="10" text-anchor="middle" fill="#0f172a" font-weight="700">pipe regs → east</text><text x="985.0" y="537.5" font-size="9" text-anchor="middle" fill="#475569">act · swap_w · load_w</text>
-<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTpmNGIzMDdkYS1kYjgxLTQ3NDQtOWExZC0wNTAzZTVjNTczY2EAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaOXh55R380ugYJ1OGHNPB/IAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDpiNGVjYmUwMS1mOThiLTRhYWItODA3Mi0wNTVkZDE5MjNlYTdscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNotBMWi7T4nXfx5VD7Vh8vcQAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggIUlm+vrWexE477XcOB2Bo0wz+6Qq5dvAAbYWLj0fb0akZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaGWfeqyUd8367SCG1EqiaHwAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIIHsqJXxiYv/X4MekSVfWnYcqwu9cFAzj2EH4KoqQR6GZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GUs6Zmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOmY0YjMwN2RhLWRiODEtNDc0NC05YTFkLTA1MDNlNWM1NzNjYS9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOmM3YzM5YmNiLTc2M2MtNDk3Yy1hOTI0LWI0ODA4NjkwYWIzYXJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCAhSWb6+tZ7ETjvtdw4HYGjTDP7pCrl28ABthYuPR9vRqJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggKZ97aZNK1zpIosmdD3fFVNo+Jn4bux8WcWcavsD0BpqiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggV0YYuh3fAZwL4mBD6ib2VPW5bmHPKCPTgN9vWwJswtR0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQAcyZ7WwAhsikDUFYOpoKpFwZxkQ/1R4naVMOs5eW6IxUm8T3s3xwA6DbfKF26DK9fRflY32cS+Aq005y7yMWvc=</c2pa:manifest></metadata></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1340 820" width="1340" height="820">
+  <defs>
+    <marker id="m_k" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 L2,5 Z" fill="#334155"/></marker>
+    <marker id="m_n" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 L2,5 Z" fill="#0F2942"/></marker>
+    <marker id="m_b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 L2,5 Z" fill="#1D4ED8"/></marker>
+    <marker id="m_t" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 L2,5 Z" fill="#0F766E"/></marker>
+    <marker id="m_a" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 L2,5 Z" fill="#B45309"/></marker>
+    <marker id="m_r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 L2,5 Z" fill="#B91C1C"/></marker>
+    <marker id="m_p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 L2,5 Z" fill="#6D28D9"/></marker>
+  </defs>
+  <rect width="1340" height="820" fill="#FFFFFF"/>
+  <rect x="10" y="10" width="1320" height="800" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+  <line x1="30" y1="65" x2="30" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="70" y1="65" x2="70" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="110" y1="65" x2="110" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="150" y1="65" x2="150" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="190" y1="65" x2="190" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="230" y1="65" x2="230" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="270" y1="65" x2="270" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="310" y1="65" x2="310" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="350" y1="65" x2="350" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="390" y1="65" x2="390" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="430" y1="65" x2="430" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="470" y1="65" x2="470" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="510" y1="65" x2="510" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="550" y1="65" x2="550" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="590" y1="65" x2="590" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="630" y1="65" x2="630" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="670" y1="65" x2="670" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="710" y1="65" x2="710" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="750" y1="65" x2="750" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="790" y1="65" x2="790" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="830" y1="65" x2="830" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="870" y1="65" x2="870" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="910" y1="65" x2="910" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="950" y1="65" x2="950" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="990" y1="65" x2="990" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="1030" y1="65" x2="1030" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="1070" y1="65" x2="1070" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="1110" y1="65" x2="1110" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="1150" y1="65" x2="1150" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="1190" y1="65" x2="1190" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="1230" y1="65" x2="1230" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="1270" y1="65" x2="1270" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="1310" y1="65" x2="1310" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="10" y1="85" x2="1330" y2="85" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="10" y1="125" x2="1330" y2="125" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="10" y1="165" x2="1330" y2="165" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="10" y1="205" x2="1330" y2="205" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="10" y1="245" x2="1330" y2="245" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="10" y1="285" x2="1330" y2="285" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="10" y1="325" x2="1330" y2="325" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="10" y1="365" x2="1330" y2="365" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="10" y1="405" x2="1330" y2="405" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="10" y1="445" x2="1330" y2="445" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="10" y1="485" x2="1330" y2="485" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="10" y1="525" x2="1330" y2="525" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="10" y1="565" x2="1330" y2="565" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="10" y1="605" x2="1330" y2="605" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="10" y1="645" x2="1330" y2="645" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="10" y1="685" x2="1330" y2="685" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="10" y1="725" x2="1330" y2="725" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="10" y1="765" x2="1330" y2="765" stroke="#F1F5F9" stroke-width="0.7"/>
+  <rect x="10" y="10" width="1320" height="52" fill="#0F2942"/>
+  <rect x="10" y="62" width="1320" height="3" fill="#1D4ED8"/>
+  <text x="26" y="33" font-family="Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="15.5" font-weight="700" fill="#FFFFFF">2D Weight-Stationary Systolic Grid (N = 4) with Dual-MAC Cascaded GW5A DSP Mapping</text>
+  <text x="26" y="51" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10.2" fill="#CBD5E1">8x Hard MULTADDALU12X12 (2 PEs/DSP + CASO-&gt;CASI) · All Internal IREG+PREG+OREG Enabled · Exact 2N-1 = 7 Cycle Latency</text>
+  <rect x="1114" y="19" width="202" height="34" rx="2" fill="#1E3A5F" stroke="#3B82F6" stroke-width="0.9"/>
+  <text x="1215" y="33" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#93C5FD">FIG. 2 · SPEC2SIGNOFF</text>
+  <text x="1215" y="47" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9" fill="#E2E8F0">IEEE CASS TRACK 8 · GW5A-25A</text>
+  <rect x="28" y="86" width="198" height="22" rx="2" fill="#1D4ED8"/>
+  <text x="127.0" y="100.3" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9.5" font-weight="700" fill="#FFFFFF">M3: act_skew (lane r -&gt; +r D)</text>
+  <rect x="294" y="86" width="616" height="22" rx="2" fill="#0F2942"/>
+  <text x="602.0" y="100.3" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9.5" font-weight="700" fill="#FFFFFF">M3: w_skew (col c -&gt; +c D)  |  M2: 4x4 Grid -&gt; 8x MULTADDALU12X12</text>
+  <rect x="298" y="232" width="136" height="178" rx="4" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.3" stroke-dasharray="5 3"/>
+  <text x="366.0" y="226" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="8.6" font-weight="700" fill="#0F766E">DSP_U[0]: MULTADDALU12X12</text>
+  <rect x="298" y="444" width="136" height="178" rx="4" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.3" stroke-dasharray="5 3"/>
+  <text x="366.0" y="438" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="8.6" font-weight="700" fill="#0F766E">DSP_L[0]: MULTADDALU12X12</text>
+  <path d="M 366.0 398 V 454" fill="none" stroke="#B91C1C" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#m_r)"/>
+  <text x="374.0" y="424" text-anchor="start" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="8.2" font-weight="700" fill="#B91C1C">CASO-&gt;CASI</text>
+  <rect x="458" y="232" width="136" height="178" rx="4" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.3" stroke-dasharray="5 3"/>
+  <text x="526.0" y="226" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="8.6" font-weight="700" fill="#0F766E">DSP_U[1]: MULTADDALU12X12</text>
+  <rect x="458" y="444" width="136" height="178" rx="4" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.3" stroke-dasharray="5 3"/>
+  <text x="526.0" y="438" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="8.6" font-weight="700" fill="#0F766E">DSP_L[1]: MULTADDALU12X12</text>
+  <path d="M 526.0 398 V 454" fill="none" stroke="#B91C1C" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#m_r)"/>
+  <text x="534.0" y="424" text-anchor="start" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="8.2" font-weight="700" fill="#B91C1C">CASO-&gt;CASI</text>
+  <rect x="618" y="232" width="136" height="178" rx="4" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.3" stroke-dasharray="5 3"/>
+  <text x="686.0" y="226" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="8.6" font-weight="700" fill="#0F766E">DSP_U[2]: MULTADDALU12X12</text>
+  <rect x="618" y="444" width="136" height="178" rx="4" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.3" stroke-dasharray="5 3"/>
+  <text x="686.0" y="438" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="8.6" font-weight="700" fill="#0F766E">DSP_L[2]: MULTADDALU12X12</text>
+  <path d="M 686.0 398 V 454" fill="none" stroke="#B91C1C" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#m_r)"/>
+  <text x="694.0" y="424" text-anchor="start" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="8.2" font-weight="700" fill="#B91C1C">CASO-&gt;CASI</text>
+  <rect x="778" y="232" width="136" height="178" rx="4" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.3" stroke-dasharray="5 3"/>
+  <text x="846.0" y="226" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="8.6" font-weight="700" fill="#0F766E">DSP_U[3]: MULTADDALU12X12</text>
+  <rect x="778" y="444" width="136" height="178" rx="4" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.3" stroke-dasharray="5 3"/>
+  <text x="846.0" y="438" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="8.6" font-weight="700" fill="#0F766E">DSP_L[3]: MULTADDALU12X12</text>
+  <path d="M 846.0 398 V 454" fill="none" stroke="#B91C1C" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#m_r)"/>
+  <text x="854.0" y="424" text-anchor="start" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="8.2" font-weight="700" fill="#B91C1C">CASO-&gt;CASI</text>
+  <text x="402" y="124" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9.8" font-weight="700" fill="#0F766E">w_in[0]</text>
+  <path d="M 402 130 V 242" fill="none" stroke="#0F766E" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#m_t)"/>
+  <text x="340" y="212" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="8.6" font-weight="400" fill="#64748B">0 (18b)</text>
+  <path d="M 340 216 V 242" fill="none" stroke="#0F2942" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#m_n)"/>
+  <text x="562" y="124" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9.8" font-weight="700" fill="#0F766E">w_in[1]</text>
+  <path d="M 562 130 V 242" fill="none" stroke="#0F766E" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#m_t)"/>
+  <rect x="551" y="136" width="22" height="18" rx="2" fill="#FFFBEB" stroke="#B45309" stroke-width="1.3"/>
+  <text x="562" y="149" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9.5" font-weight="700" fill="#B45309">D</text>
+  <text x="500" y="212" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="8.6" font-weight="400" fill="#64748B">0 (18b)</text>
+  <path d="M 500 216 V 242" fill="none" stroke="#0F2942" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#m_n)"/>
+  <text x="722" y="124" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9.8" font-weight="700" fill="#0F766E">w_in[2]</text>
+  <path d="M 722 130 V 242" fill="none" stroke="#0F766E" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#m_t)"/>
+  <rect x="711" y="136" width="22" height="18" rx="2" fill="#FFFBEB" stroke="#B45309" stroke-width="1.3"/>
+  <text x="722" y="149" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9.5" font-weight="700" fill="#B45309">D</text>
+  <rect x="711" y="160" width="22" height="18" rx="2" fill="#FFFBEB" stroke="#B45309" stroke-width="1.3"/>
+  <text x="722" y="173" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9.5" font-weight="700" fill="#B45309">D</text>
+  <text x="660" y="212" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="8.6" font-weight="400" fill="#64748B">0 (18b)</text>
+  <path d="M 660 216 V 242" fill="none" stroke="#0F2942" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#m_n)"/>
+  <text x="882" y="124" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9.8" font-weight="700" fill="#0F766E">w_in[3]</text>
+  <path d="M 882 130 V 242" fill="none" stroke="#0F766E" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#m_t)"/>
+  <rect x="871" y="136" width="22" height="18" rx="2" fill="#FFFBEB" stroke="#B45309" stroke-width="1.3"/>
+  <text x="882" y="149" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9.5" font-weight="700" fill="#B45309">D</text>
+  <rect x="871" y="160" width="22" height="18" rx="2" fill="#FFFBEB" stroke="#B45309" stroke-width="1.3"/>
+  <text x="882" y="173" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9.5" font-weight="700" fill="#B45309">D</text>
+  <rect x="871" y="184" width="22" height="18" rx="2" fill="#FFFBEB" stroke="#B45309" stroke-width="1.3"/>
+  <text x="882" y="197" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9.5" font-weight="700" fill="#B45309">D</text>
+  <text x="820" y="212" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="8.6" font-weight="400" fill="#64748B">0 (18b)</text>
+  <path d="M 820 216 V 242" fill="none" stroke="#0F2942" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#m_n)"/>
+  <text x="28" y="269.0" text-anchor="start" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#1D4ED8">act[0]</text>
+  <text x="28" y="282.0" text-anchor="start" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="8.4" font-weight="400" fill="#64748B">{lw,sw,a8}</text>
+  <path d="M 96 273.0 H 306" fill="none" stroke="#1D4ED8" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#m_b)"/>
+  <text x="28" y="365.0" text-anchor="start" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#1D4ED8">act[1]</text>
+  <text x="28" y="378.0" text-anchor="start" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="8.4" font-weight="400" fill="#64748B">{lw,sw,a8}</text>
+  <path d="M 96 369.0 H 306" fill="none" stroke="#1D4ED8" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#m_b)"/>
+  <rect x="122" y="357.0" width="26" height="24" rx="2" fill="#FFFBEB" stroke="#B45309" stroke-width="1.3"/>
+  <text x="135" y="373.0" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#B45309">D</text>
+  <text x="28" y="481.0" text-anchor="start" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#1D4ED8">act[2]</text>
+  <text x="28" y="494.0" text-anchor="start" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="8.4" font-weight="400" fill="#64748B">{lw,sw,a8}</text>
+  <path d="M 96 485.0 H 306" fill="none" stroke="#1D4ED8" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#m_b)"/>
+  <rect x="122" y="473.0" width="26" height="24" rx="2" fill="#FFFBEB" stroke="#B45309" stroke-width="1.3"/>
+  <text x="135" y="489.0" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#B45309">D</text>
+  <rect x="170" y="473.0" width="26" height="24" rx="2" fill="#FFFBEB" stroke="#B45309" stroke-width="1.3"/>
+  <text x="183" y="489.0" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#B45309">D</text>
+  <text x="28" y="577.0" text-anchor="start" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#1D4ED8">act[3]</text>
+  <text x="28" y="590.0" text-anchor="start" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="8.4" font-weight="400" fill="#64748B">{lw,sw,a8}</text>
+  <path d="M 96 581.0 H 306" fill="none" stroke="#1D4ED8" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#m_b)"/>
+  <rect x="122" y="569.0" width="26" height="24" rx="2" fill="#FFFBEB" stroke="#B45309" stroke-width="1.3"/>
+  <text x="135" y="585.0" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#B45309">D</text>
+  <rect x="170" y="569.0" width="26" height="24" rx="2" fill="#FFFBEB" stroke="#B45309" stroke-width="1.3"/>
+  <text x="183" y="585.0" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#B45309">D</text>
+  <rect x="218" y="569.0" width="26" height="24" rx="2" fill="#FFFBEB" stroke="#B45309" stroke-width="1.3"/>
+  <text x="231" y="585.0" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#B45309">D</text>
+  <rect x="308" y="244" width="116" height="58" rx="3" fill="#FFFFFF" stroke="#0F2942" stroke-width="1.6"/>
+  <rect x="308" y="244" width="116" height="18" rx="2" fill="#0F2942" stroke="none" stroke-width="1.4"/>
+  <text x="366.0" y="257" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#FFFFFF">PE[0][0]</text>
+  <text x="366.0" y="278" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9.0" font-weight="600" fill="#0F766E">w_act / w_shd</text>
+  <text x="366.0" y="293" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="8.5" font-weight="400" fill="#64748B">a*w + psum (I/P/O)</text>
+  <path d="M 424 273.0 H 466" fill="none" stroke="#1D4ED8" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#m_b)"/>
+  <path d="M 366.0 302 V 338" fill="none" stroke="#0F2942" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#m_n)"/>
+  <path d="M 402 302 V 338" fill="none" stroke="#0F766E" stroke-width="1.2" stroke-linejoin="round" stroke-dasharray="3 2" marker-end="url(#m_t)"/>
+  <rect x="468" y="244" width="116" height="58" rx="3" fill="#FFFFFF" stroke="#0F2942" stroke-width="1.6"/>
+  <rect x="468" y="244" width="116" height="18" rx="2" fill="#0F2942" stroke="none" stroke-width="1.4"/>
+  <text x="526.0" y="257" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#FFFFFF">PE[0][1]</text>
+  <text x="526.0" y="278" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9.0" font-weight="600" fill="#0F766E">w_act / w_shd</text>
+  <text x="526.0" y="293" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="8.5" font-weight="400" fill="#64748B">a*w + psum (I/P/O)</text>
+  <path d="M 584 273.0 H 626" fill="none" stroke="#1D4ED8" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#m_b)"/>
+  <path d="M 526.0 302 V 338" fill="none" stroke="#0F2942" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#m_n)"/>
+  <path d="M 562 302 V 338" fill="none" stroke="#0F766E" stroke-width="1.2" stroke-linejoin="round" stroke-dasharray="3 2" marker-end="url(#m_t)"/>
+  <rect x="628" y="244" width="116" height="58" rx="3" fill="#FFFFFF" stroke="#0F2942" stroke-width="1.6"/>
+  <rect x="628" y="244" width="116" height="18" rx="2" fill="#0F2942" stroke="none" stroke-width="1.4"/>
+  <text x="686.0" y="257" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#FFFFFF">PE[0][2]</text>
+  <text x="686.0" y="278" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9.0" font-weight="600" fill="#0F766E">w_act / w_shd</text>
+  <text x="686.0" y="293" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="8.5" font-weight="400" fill="#64748B">a*w + psum (I/P/O)</text>
+  <path d="M 744 273.0 H 786" fill="none" stroke="#1D4ED8" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#m_b)"/>
+  <path d="M 686.0 302 V 338" fill="none" stroke="#0F2942" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#m_n)"/>
+  <path d="M 722 302 V 338" fill="none" stroke="#0F766E" stroke-width="1.2" stroke-linejoin="round" stroke-dasharray="3 2" marker-end="url(#m_t)"/>
+  <rect x="788" y="244" width="116" height="58" rx="3" fill="#FFFFFF" stroke="#0F2942" stroke-width="1.6"/>
+  <rect x="788" y="244" width="116" height="18" rx="2" fill="#0F2942" stroke="none" stroke-width="1.4"/>
+  <text x="846.0" y="257" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#FFFFFF">PE[0][3]</text>
+  <text x="846.0" y="278" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9.0" font-weight="600" fill="#0F766E">w_act / w_shd</text>
+  <text x="846.0" y="293" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="8.5" font-weight="400" fill="#64748B">a*w + psum (I/P/O)</text>
+  <path d="M 846.0 302 V 338" fill="none" stroke="#0F2942" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#m_n)"/>
+  <path d="M 882 302 V 338" fill="none" stroke="#0F766E" stroke-width="1.2" stroke-linejoin="round" stroke-dasharray="3 2" marker-end="url(#m_t)"/>
+  <rect x="308" y="340" width="116" height="58" rx="3" fill="#FFFFFF" stroke="#0F2942" stroke-width="1.6"/>
+  <rect x="308" y="340" width="116" height="18" rx="2" fill="#0F2942" stroke="none" stroke-width="1.4"/>
+  <text x="366.0" y="353" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#FFFFFF">PE[1][0]</text>
+  <text x="366.0" y="374" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9.0" font-weight="600" fill="#0F766E">w_act / w_shd</text>
+  <text x="366.0" y="389" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="8.5" font-weight="400" fill="#64748B">a*w + psum (I/P/O)</text>
+  <path d="M 424 369.0 H 466" fill="none" stroke="#1D4ED8" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#m_b)"/>
+  <path d="M 402 398 V 454" fill="none" stroke="#0F766E" stroke-width="1.2" stroke-linejoin="round" stroke-dasharray="3 2" marker-end="url(#m_t)"/>
+  <rect x="468" y="340" width="116" height="58" rx="3" fill="#FFFFFF" stroke="#0F2942" stroke-width="1.6"/>
+  <rect x="468" y="340" width="116" height="18" rx="2" fill="#0F2942" stroke="none" stroke-width="1.4"/>
+  <text x="526.0" y="353" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#FFFFFF">PE[1][1]</text>
+  <text x="526.0" y="374" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9.0" font-weight="600" fill="#0F766E">w_act / w_shd</text>
+  <text x="526.0" y="389" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="8.5" font-weight="400" fill="#64748B">a*w + psum (I/P/O)</text>
+  <path d="M 584 369.0 H 626" fill="none" stroke="#1D4ED8" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#m_b)"/>
+  <path d="M 562 398 V 454" fill="none" stroke="#0F766E" stroke-width="1.2" stroke-linejoin="round" stroke-dasharray="3 2" marker-end="url(#m_t)"/>
+  <rect x="628" y="340" width="116" height="58" rx="3" fill="#FFFFFF" stroke="#0F2942" stroke-width="1.6"/>
+  <rect x="628" y="340" width="116" height="18" rx="2" fill="#0F2942" stroke="none" stroke-width="1.4"/>
+  <text x="686.0" y="353" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#FFFFFF">PE[1][2]</text>
+  <text x="686.0" y="374" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9.0" font-weight="600" fill="#0F766E">w_act / w_shd</text>
+  <text x="686.0" y="389" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="8.5" font-weight="400" fill="#64748B">a*w + psum (I/P/O)</text>
+  <path d="M 744 369.0 H 786" fill="none" stroke="#1D4ED8" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#m_b)"/>
+  <path d="M 722 398 V 454" fill="none" stroke="#0F766E" stroke-width="1.2" stroke-linejoin="round" stroke-dasharray="3 2" marker-end="url(#m_t)"/>
+  <rect x="788" y="340" width="116" height="58" rx="3" fill="#FFFFFF" stroke="#0F2942" stroke-width="1.6"/>
+  <rect x="788" y="340" width="116" height="18" rx="2" fill="#0F2942" stroke="none" stroke-width="1.4"/>
+  <text x="846.0" y="353" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#FFFFFF">PE[1][3]</text>
+  <text x="846.0" y="374" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9.0" font-weight="600" fill="#0F766E">w_act / w_shd</text>
+  <text x="846.0" y="389" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="8.5" font-weight="400" fill="#64748B">a*w + psum (I/P/O)</text>
+  <path d="M 882 398 V 454" fill="none" stroke="#0F766E" stroke-width="1.2" stroke-linejoin="round" stroke-dasharray="3 2" marker-end="url(#m_t)"/>
+  <rect x="308" y="456" width="116" height="58" rx="3" fill="#FFFFFF" stroke="#0F2942" stroke-width="1.6"/>
+  <rect x="308" y="456" width="116" height="18" rx="2" fill="#0F2942" stroke="none" stroke-width="1.4"/>
+  <text x="366.0" y="469" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#FFFFFF">PE[2][0]</text>
+  <text x="366.0" y="490" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9.0" font-weight="600" fill="#0F766E">w_act / w_shd</text>
+  <text x="366.0" y="505" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="8.5" font-weight="400" fill="#64748B">a*w + psum (I/P/O)</text>
+  <path d="M 424 485.0 H 466" fill="none" stroke="#1D4ED8" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#m_b)"/>
+  <path d="M 366.0 514 V 550" fill="none" stroke="#0F2942" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#m_n)"/>
+  <path d="M 402 514 V 550" fill="none" stroke="#0F766E" stroke-width="1.2" stroke-linejoin="round" stroke-dasharray="3 2" marker-end="url(#m_t)"/>
+  <rect x="468" y="456" width="116" height="58" rx="3" fill="#FFFFFF" stroke="#0F2942" stroke-width="1.6"/>
+  <rect x="468" y="456" width="116" height="18" rx="2" fill="#0F2942" stroke="none" stroke-width="1.4"/>
+  <text x="526.0" y="469" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#FFFFFF">PE[2][1]</text>
+  <text x="526.0" y="490" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9.0" font-weight="600" fill="#0F766E">w_act / w_shd</text>
+  <text x="526.0" y="505" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="8.5" font-weight="400" fill="#64748B">a*w + psum (I/P/O)</text>
+  <path d="M 584 485.0 H 626" fill="none" stroke="#1D4ED8" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#m_b)"/>
+  <path d="M 526.0 514 V 550" fill="none" stroke="#0F2942" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#m_n)"/>
+  <path d="M 562 514 V 550" fill="none" stroke="#0F766E" stroke-width="1.2" stroke-linejoin="round" stroke-dasharray="3 2" marker-end="url(#m_t)"/>
+  <rect x="628" y="456" width="116" height="58" rx="3" fill="#FFFFFF" stroke="#0F2942" stroke-width="1.6"/>
+  <rect x="628" y="456" width="116" height="18" rx="2" fill="#0F2942" stroke="none" stroke-width="1.4"/>
+  <text x="686.0" y="469" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#FFFFFF">PE[2][2]</text>
+  <text x="686.0" y="490" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9.0" font-weight="600" fill="#0F766E">w_act / w_shd</text>
+  <text x="686.0" y="505" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="8.5" font-weight="400" fill="#64748B">a*w + psum (I/P/O)</text>
+  <path d="M 744 485.0 H 786" fill="none" stroke="#1D4ED8" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#m_b)"/>
+  <path d="M 686.0 514 V 550" fill="none" stroke="#0F2942" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#m_n)"/>
+  <path d="M 722 514 V 550" fill="none" stroke="#0F766E" stroke-width="1.2" stroke-linejoin="round" stroke-dasharray="3 2" marker-end="url(#m_t)"/>
+  <rect x="788" y="456" width="116" height="58" rx="3" fill="#FFFFFF" stroke="#0F2942" stroke-width="1.6"/>
+  <rect x="788" y="456" width="116" height="18" rx="2" fill="#0F2942" stroke="none" stroke-width="1.4"/>
+  <text x="846.0" y="469" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#FFFFFF">PE[2][3]</text>
+  <text x="846.0" y="490" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9.0" font-weight="600" fill="#0F766E">w_act / w_shd</text>
+  <text x="846.0" y="505" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="8.5" font-weight="400" fill="#64748B">a*w + psum (I/P/O)</text>
+  <path d="M 846.0 514 V 550" fill="none" stroke="#0F2942" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#m_n)"/>
+  <path d="M 882 514 V 550" fill="none" stroke="#0F766E" stroke-width="1.2" stroke-linejoin="round" stroke-dasharray="3 2" marker-end="url(#m_t)"/>
+  <rect x="308" y="552" width="116" height="58" rx="3" fill="#FFFFFF" stroke="#0F2942" stroke-width="1.6"/>
+  <rect x="308" y="552" width="116" height="18" rx="2" fill="#0F2942" stroke="none" stroke-width="1.4"/>
+  <text x="366.0" y="565" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#FFFFFF">PE[3][0]</text>
+  <text x="366.0" y="586" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9.0" font-weight="600" fill="#0F766E">w_act / w_shd</text>
+  <text x="366.0" y="601" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="8.5" font-weight="400" fill="#64748B">a*w + psum (I/P/O)</text>
+  <path d="M 424 581.0 H 466" fill="none" stroke="#1D4ED8" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#m_b)"/>
+  <rect x="468" y="552" width="116" height="58" rx="3" fill="#FFFFFF" stroke="#0F2942" stroke-width="1.6"/>
+  <rect x="468" y="552" width="116" height="18" rx="2" fill="#0F2942" stroke="none" stroke-width="1.4"/>
+  <text x="526.0" y="565" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#FFFFFF">PE[3][1]</text>
+  <text x="526.0" y="586" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9.0" font-weight="600" fill="#0F766E">w_act / w_shd</text>
+  <text x="526.0" y="601" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="8.5" font-weight="400" fill="#64748B">a*w + psum (I/P/O)</text>
+  <path d="M 584 581.0 H 626" fill="none" stroke="#1D4ED8" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#m_b)"/>
+  <rect x="628" y="552" width="116" height="58" rx="3" fill="#FFFFFF" stroke="#0F2942" stroke-width="1.6"/>
+  <rect x="628" y="552" width="116" height="18" rx="2" fill="#0F2942" stroke="none" stroke-width="1.4"/>
+  <text x="686.0" y="565" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#FFFFFF">PE[3][2]</text>
+  <text x="686.0" y="586" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9.0" font-weight="600" fill="#0F766E">w_act / w_shd</text>
+  <text x="686.0" y="601" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="8.5" font-weight="400" fill="#64748B">a*w + psum (I/P/O)</text>
+  <path d="M 744 581.0 H 786" fill="none" stroke="#1D4ED8" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#m_b)"/>
+  <rect x="788" y="552" width="116" height="58" rx="3" fill="#FFFFFF" stroke="#0F2942" stroke-width="1.6"/>
+  <rect x="788" y="552" width="116" height="18" rx="2" fill="#0F2942" stroke="none" stroke-width="1.4"/>
+  <text x="846.0" y="565" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#FFFFFF">PE[3][3]</text>
+  <text x="846.0" y="586" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9.0" font-weight="600" fill="#0F766E">w_act / w_shd</text>
+  <text x="846.0" y="601" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="8.5" font-weight="400" fill="#64748B">a*w + psum (I/P/O)</text>
+  <rect x="288" y="636" width="636" height="134" rx="4" fill="#F8FAFC" stroke="#0F2942" stroke-width="1.4"/>
+  <rect x="298" y="628" width="326" height="18" rx="2" fill="#0F2942"/>
+  <text x="461.0" y="640.3" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9.5" font-weight="700" fill="#FFFFFF">M4: deskew_unit (col c delayed N-1-c cycles)</text>
+  <path d="M 366.0 602 V 752" fill="none" stroke="#0F2942" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#m_n)"/>
+  <rect x="353.0" y="656" width="26" height="20" rx="2" fill="#FFFBEB" stroke="#B45309" stroke-width="1.3"/>
+  <text x="366.0" y="670" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9.5" font-weight="700" fill="#B45309">D</text>
+  <rect x="353.0" y="684" width="26" height="20" rx="2" fill="#FFFBEB" stroke="#B45309" stroke-width="1.3"/>
+  <text x="366.0" y="698" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9.5" font-weight="700" fill="#B45309">D</text>
+  <rect x="353.0" y="712" width="26" height="20" rx="2" fill="#FFFBEB" stroke="#B45309" stroke-width="1.3"/>
+  <text x="366.0" y="726" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9.5" font-weight="700" fill="#B45309">D</text>
+  <text x="366.0" y="766" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9.2" font-weight="700" fill="#0F2942">psum_out[0] (18b)</text>
+  <path d="M 526.0 602 V 752" fill="none" stroke="#0F2942" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#m_n)"/>
+  <rect x="513.0" y="656" width="26" height="20" rx="2" fill="#FFFBEB" stroke="#B45309" stroke-width="1.3"/>
+  <text x="526.0" y="670" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9.5" font-weight="700" fill="#B45309">D</text>
+  <rect x="513.0" y="684" width="26" height="20" rx="2" fill="#FFFBEB" stroke="#B45309" stroke-width="1.3"/>
+  <text x="526.0" y="698" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9.5" font-weight="700" fill="#B45309">D</text>
+  <text x="526.0" y="766" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9.2" font-weight="700" fill="#0F2942">psum_out[1] (18b)</text>
+  <path d="M 686.0 602 V 752" fill="none" stroke="#0F2942" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#m_n)"/>
+  <rect x="673.0" y="656" width="26" height="20" rx="2" fill="#FFFBEB" stroke="#B45309" stroke-width="1.3"/>
+  <text x="686.0" y="670" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9.5" font-weight="700" fill="#B45309">D</text>
+  <text x="686.0" y="766" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9.2" font-weight="700" fill="#0F2942">psum_out[2] (18b)</text>
+  <path d="M 846.0 602 V 752" fill="none" stroke="#0F2942" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#m_n)"/>
+  <text x="846.0" y="766" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9.2" font-weight="700" fill="#0F2942">psum_out[3] (18b)</text>
+  <rect x="958" y="134" width="350" height="272" rx="3" fill="#FFFFFF" stroke="#0F2942" stroke-width="1.5"/>
+  <path d="M961,134 H1305 Q1308,134 1308,137 V156 H958 V137 Q958,134 961,134 Z" fill="#0F2942"/>
+  <text x="1133.0" y="149" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#FFFFFF">Single PE &amp; Dual-MAC DSP Microarchitecture</text>
+  <text x="1133.0" y="205.2" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#0F2942">Inside each GW5A MULTADDALU12X12 (2 PEs):</text>
+  <text x="1133.0" y="219.8" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="600" fill="#0F766E">Lane A = PE[2k][c]   |  Lane B = PE[2k+1][c]</text>
+  <text x="1133.0" y="234.2" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="600" fill="#334155">P = (A0*B0 + A1*B1) + CASI  [18b lossless]</text>
+  <text x="1133.0" y="248.8" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#B91C1C">IREG(A/B) + PREG(M0/M1) + OREG -&gt; &gt;333 MHz</text>
+  <text x="1133.0" y="263.2" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#334155"></text>
+  <text x="1133.0" y="277.8" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#0F2942">Double-Buffered Weight Shadow (Zero Bubble):</text>
+  <text x="1133.0" y="292.2" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="400" fill="#334155">1. load_w=1 shifts W_next into w_shadow</text>
+  <text x="1133.0" y="306.8" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="400" fill="#334155">2. swap_w=1 copies w_shadow -&gt; w_active</text>
+  <text x="1133.0" y="321.2" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="600" fill="#1D4ED8">3. Travels with act[r] via {lw,sw,act[7:0]}</text>
+  <text x="1133.0" y="335.8" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#64748B">   so W(k+1) preloads while K-tile k runs!</text>
+  <text x="1133.0" y="350.2" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#334155"></text>
+  <text x="1133.0" y="364.8" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#0F766E">All 16 PEs = 8 DSPs, 0 Fabric Multipliers!</text>
+  <rect x="958" y="434" width="350" height="182" rx="3" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.5"/>
+  <path d="M961,434 H1305 Q1308,434 1308,437 V456 H958 V437 Q958,434 961,434 Z" fill="#0F766E"/>
+  <text x="1133.0" y="449" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#FFFFFF">Exact Column Alignment &amp; Latency Proof</text>
+  <text x="1133.0" y="489.2" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#0F2942">For output element C[i][c]:</text>
+  <text x="1133.0" y="503.8" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="400" fill="#1D4ED8">  act_skew delay (row r)  = r cycles</text>
+  <text x="1133.0" y="518.2" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="400" fill="#334155">  grid travel (r,c)       = c + r cycles</text>
+  <text x="1133.0" y="532.8" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="400" fill="#B45309">  deskew delay (col c)    = (N-1) - c</text>
+  <text x="1133.0" y="547.2" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#B91C1C">Total Grid+Deskew Latency = 2N - 1 = 7 cyc</text>
+  <text x="1133.0" y="561.8" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="400" fill="#334155">  + accum_bank (OREG)     -&gt; 2N = 8 cyc</text>
+  <text x="1133.0" y="576.2" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="400" fill="#334155">  + 6-stage PPU (DSP)     -&gt; first tvalid</text>
+  <text x="1133.0" y="590.8" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="600" fill="#0F766E">Matched by u_fsm.META_DEPTH = 2N-1 (R9)</text>
+  <rect x="958" y="636" width="350" height="134" rx="3" fill="#F1F5F9" stroke="#475569" stroke-width="1.5"/>
+  <path d="M961,636 H1305 Q1308,636 1308,639 V658 H958 V639 Q958,636 961,636 Z" fill="#475569"/>
+  <text x="1133.0" y="651" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#FFFFFF">Silicon Verification Metrics (N = 4 / N = 8)</text>
+  <text x="1133.0" y="696.2" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="600" fill="#0F2942">N = 4 Silicon: 8x MULTADDALU12X12 + 0 LUT MAC</text>
+  <text x="1133.0" y="710.8" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#0F766E">N = 4 Peak INT8: 32 MAC/cyc -&gt; 6.933 GOPS</text>
+  <text x="1133.0" y="725.2" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#B91C1C">w_clk_dp Post-PnR Fmax: 220.185 MHz (0/0/0)</text>
+  <text x="1133.0" y="739.8" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="400" fill="#334155">N = 8 Parameterized: Verified 0 errors (T1-T7)</text>
+  <line x1="10" y1="792" x2="1330" y2="792" stroke="#CBD5E1" stroke-width="1"/>
+  <text x="24" y="805" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9" fill="#64748B">Sipeed Tang Primer 25K (GW5A-LV25MG121NES) · 217.25 MHz Post-PnR (0/0/0) · Rev 2.0 Sign-Off</text>
+  <text x="1316" y="805" text-anchor="end" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9" fill="#64748B">All widths shown for N=4 (parameterized N=4/8 verified)</text>
+</svg>

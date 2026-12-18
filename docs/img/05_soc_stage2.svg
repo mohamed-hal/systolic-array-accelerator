@@ -1,34 +1,220 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1300 700" width="1300" height="700" font-family="Segoe UI, Helvetica, Arial, sans-serif" xmlns:c2pa="http://c2pa.org/manifest"><defs><marker id="ak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#334155"/></marker><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#dc2626"/></marker><marker id="ao" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#ea580c"/></marker><marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#16a34a"/></marker><marker id="ap" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7c3aed"/></marker><marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker></defs><rect width="100%" height="100%" fill="#ffffff"/>
-<text x="650" y="26" font-size="17" text-anchor="middle" fill="#334155" font-weight="700">Stage 2 SoC contract — PicoRV32 + frozen Stage-1 IPs (Tang Primer 25K, 50 MHz)</text>
-<rect x="30" y="90" width="200" height="90" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="1.8"/><text x="130.0" y="117.5" font-size="10" text-anchor="middle" fill="#0f172a" font-weight="700">CPU parameters</text><text x="130.0" y="131.5" font-size="9" text-anchor="middle" fill="#475569">PROGADDR_RESET = 0x8000_0000</text><text x="130.0" y="145.5" font-size="9" text-anchor="middle" fill="#475569">PROGADDR_IRQ = 0x8000_0020</text><text x="130.0" y="159.5" font-size="9" text-anchor="middle" fill="#475569">ENABLE_IRQ=1 · COMPRESSED_ISA=0</text>
-<rect x="30" y="230" width="200" height="150" rx="8" fill="#fce7f3" stroke="#db2777" stroke-width="1.8"/><text x="130.0" y="285.2" font-size="12" text-anchor="middle" fill="#0f172a" font-weight="700">picorv32_axi</text><text x="130.0" y="301.2" font-size="11" text-anchor="middle" fill="#475569">RV32I · barrel shifter</text><text x="130.0" y="317.2" font-size="11" text-anchor="middle" fill="#475569">AXI4-Lite master</text><text x="130.0" y="333.2" font-size="11" text-anchor="middle" fill="#475569">no bus timeout → no-hang slaves</text>
-<path d="M130 180 V230" fill="none" stroke="#334155" stroke-width="1.8" stroke-dasharray="6 4"/>
-<rect x="310" y="210" width="190" height="190" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="1.8"/><text x="405.0" y="286.35" font-size="11" text-anchor="middle" fill="#0f172a" font-weight="700">soc_axil_decoder</text><text x="405.0" y="301.35" font-size="10" text-anchor="middle" fill="#475569">compares addr[31:16]</text><text x="405.0" y="316.35" font-size="10" text-anchor="middle" fill="#475569">aw_sel_q / ar_sel_q</text><text x="405.0" y="331.35" font-size="10" text-anchor="middle" fill="#475569">route B / R responses</text>
-<path d="M230 300 H310" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)" marker-start="url(#ak)"/>
-<text x="270" y="292" font-size="9" text-anchor="middle" fill="#334155">AXI4-Lite</text>
-<path d="M500 300 H540" fill="none" stroke="#334155" stroke-width="1.8"/>
-<path d="M540 65 V545" fill="none" stroke="#334155" stroke-width="1.8"/>
-<rect x="580" y="40" width="250" height="50" rx="8" fill="#fee2e2" stroke="#dc2626" stroke-width="1.8"/><text x="705.0" y="61.35" font-size="11" text-anchor="middle" fill="#0f172a" font-weight="700">soc_axil_default_slave</text><text x="705.0" y="76.35" font-size="10" text-anchor="middle" fill="#475569">0x0000_0000 · SLVERR trap</text>
-<path d="M540 65.0 H580" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)"/>
-<rect x="580" y="120" width="250" height="60" rx="8" fill="#fce7f3" stroke="#db2777" stroke-width="1.8"/><text x="705.0" y="146.35" font-size="11" text-anchor="middle" fill="#0f172a" font-weight="700">soc_bram_axil · 32 KB</text><text x="705.0" y="161.35" font-size="10" text-anchor="middle" fill="#475569">0x8000_0000 · ITCM/DTCM · 16 BSRAM</text>
-<path d="M540 150.0 H580" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)"/>
-<rect x="580" y="210" width="250" height="60" rx="8" fill="#fce7f3" stroke="#db2777" stroke-width="1.8"/><text x="705.0" y="236.35" font-size="11" text-anchor="middle" fill="#0f172a" font-weight="700">soc_stream_pio</text><text x="705.0" y="251.35" font-size="10" text-anchor="middle" fill="#475569">0x4002_0000 · atomic 1 beat / access</text>
-<path d="M540 240.0 H580" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)"/>
-<rect x="580" y="310" width="250" height="80" rx="8" fill="#dcfce7" stroke="#16a34a" stroke-width="1.8"/><text x="705.0" y="338.85" font-size="11" text-anchor="middle" fill="#0f172a" font-weight="700">systolic_accelerator_top</text><text x="705.0" y="353.85" font-size="10" text-anchor="middle" fill="#475569">0x4000_0000 · regs 0x00–0x1C</text><text x="705.0" y="368.85" font-size="10" text-anchor="middle" fill="#475569">N = 4 · AXIL_AW = 6</text>
-<path d="M540 350.0 H580" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)"/>
-<rect x="580" y="420" width="250" height="70" rx="8" fill="#fef9c3" stroke="#ca8a04" stroke-width="1.8"/><text x="705.0" y="451.35" font-size="11" text-anchor="middle" fill="#0f172a" font-weight="700">axi_lite_spi_master</text><text x="705.0" y="466.35" font-size="10" text-anchor="middle" fill="#475569">0x4001_0000 · regs 0x00–0x10</text>
-<path d="M540 455.0 H580" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)"/>
-<rect x="580" y="520" width="250" height="50" rx="8" fill="#e2e8f0" stroke="#64748b" stroke-width="1.8" stroke-dasharray="6 4"/><text x="705.0" y="541.35" font-size="11" text-anchor="middle" fill="#0f172a" font-weight="700">Spare (Stage 3 DMA)</text><text x="705.0" y="556.35" font-size="10" text-anchor="middle" fill="#475569">0x4003_0000 · default slave</text>
-<path d="M540 545.0 H580" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)"/>
-<path d="M830 240 H880 V340 H830" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)" marker-start="url(#ak)"/>
-<text x="890" y="284" font-size="10" text-anchor="start" fill="#334155">s_axis_w · s_axis_act →</text>
-<text x="890" y="298" font-size="10" text-anchor="start" fill="#334155">← m_axis_out</text>
-<path d="M830 465 H1000" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#ak)"/>
-<rect x="1000" y="405" width="260" height="110" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="1.8"/><text x="1130.0" y="441.35" font-size="11" text-anchor="middle" fill="#0f172a" font-weight="700">External pins (3 × PMOD, LVCMOS33)</text><text x="1130.0" y="456.35" font-size="10" text-anchor="middle" fill="#475569">spi_sclk · spi_mosi · spi_miso</text><text x="1130.0" y="471.35" font-size="10" text-anchor="middle" fill="#475569">spi_cs_n · aux_dc · aux_rst_n</text><text x="1130.0" y="486.35" font-size="10" text-anchor="middle" fill="#475569">TF Card + 0.96" IPS LCD</text>
-<rect x="1000" y="40" width="260" height="80" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="1.8"/><text x="1130.0" y="69.5" font-size="10" text-anchor="middle" fill="#0f172a" font-weight="700">Clock / reset</text><text x="1130.0" y="83.5" font-size="9" text-anchor="middle" fill="#475569">1 × 50 MHz (create_clock -period 20.0)</text><text x="1130.0" y="97.5" font-size="9" text-anchor="middle" fill="#475569">2-FF soc_rst_sync → sync rst_n</text>
-<path d="M830 372 H920 V600" fill="none" stroke="#dc2626" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#ar)"/>
-<path d="M830 440 H950 V600" fill="none" stroke="#dc2626" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#ar)"/>
-<rect x="860" y="600" width="330" height="50" rx="8" fill="#fee2e2" stroke="#dc2626" stroke-width="1.8"/><text x="1025.0" y="621.5" font-size="10" text-anchor="middle" fill="#0f172a" font-weight="700">irq[31:0] = {30'b0, spi_irq, done_irq}</text><text x="1025.0" y="635.5" font-size="9" text-anchor="middle" fill="#475569">level-only · clear source before retirq</text>
-<path d="M860 625 H125 V380" fill="none" stroke="#dc2626" stroke-width="1.8" marker-end="url(#ar)"/>
-<text x="500" y="617" font-size="10" text-anchor="middle" fill="#dc2626">irq[0] = done_irq (ACCEL_STATUS[1]) · irq[1] = spi_irq (rx_overrun | rx_valid) &amp; SPI_CTRL[7]</text>
-<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTo1ZWQwYzFlNy1hMjdhLTQxOGEtYWYyNy0xYzkwNTMyM2FiOWUAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaClfqK7Bs6rNg7YUUKmy4FUAAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDo3NzQzOGY3OC1lMzFhLTRjMTEtYWEzNS1hZmVmYjA0ZjBiMjFscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNop5Egw0qtCb9fBx1LhBsCFAAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggdxuHTeRLnkb9sKMdlCNYIjLno1fGL7BiAnGFlg21vACkZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaFQtuXP9Byhv/yNtPt7iKd4AAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIFQug7W+GiG2cwMiXdFmsTqC/IN5RZIPqCH/Pzmqaks6ZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GSIIZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjVlZDBjMWU3LWEyN2EtNDE4YS1hZjI3LTFjOTA1MzIzYWI5ZS9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjYyODE5OWRiLTk5MzYtNGExNy1hNzUzLTUwZWEwODlmOTMwZXJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCB3G4dN5EueRv2wox2UI1giMuejV8YvsGICcYWWDbW8AKJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggAdyh7SvNxeby6rr8gzvlw8xwKS5rusniXomTktyBxumiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggF5nwIYpdKokis8KAOGobO4qq+9oHuxcw8w43xCQaMdR0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQBQEbQHc1G4W0eNiEFh/ym5gT8e5Pl/TG3BZ0bfLcNt8qpYE4jtnuhmWYsZ44jfCykYXejHbIIlcZDh8JoXofsw=</c2pa:manifest></metadata></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1420 820" width="1420" height="820">
+  <defs>
+    <marker id="m_k" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 L2,5 Z" fill="#334155"/></marker>
+    <marker id="m_n" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 L2,5 Z" fill="#0F2942"/></marker>
+    <marker id="m_b" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 L2,5 Z" fill="#1D4ED8"/></marker>
+    <marker id="m_t" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 L2,5 Z" fill="#0F766E"/></marker>
+    <marker id="m_a" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 L2,5 Z" fill="#B45309"/></marker>
+    <marker id="m_r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 L2,5 Z" fill="#B91C1C"/></marker>
+    <marker id="m_p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9 L2,5 Z" fill="#6D28D9"/></marker>
+  </defs>
+  <rect width="1420" height="820" fill="#FFFFFF"/>
+  <rect x="10" y="10" width="1400" height="800" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+  <line x1="30" y1="65" x2="30" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="70" y1="65" x2="70" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="110" y1="65" x2="110" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="150" y1="65" x2="150" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="190" y1="65" x2="190" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="230" y1="65" x2="230" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="270" y1="65" x2="270" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="310" y1="65" x2="310" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="350" y1="65" x2="350" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="390" y1="65" x2="390" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="430" y1="65" x2="430" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="470" y1="65" x2="470" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="510" y1="65" x2="510" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="550" y1="65" x2="550" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="590" y1="65" x2="590" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="630" y1="65" x2="630" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="670" y1="65" x2="670" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="710" y1="65" x2="710" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="750" y1="65" x2="750" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="790" y1="65" x2="790" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="830" y1="65" x2="830" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="870" y1="65" x2="870" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="910" y1="65" x2="910" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="950" y1="65" x2="950" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="990" y1="65" x2="990" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="1030" y1="65" x2="1030" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="1070" y1="65" x2="1070" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="1110" y1="65" x2="1110" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="1150" y1="65" x2="1150" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="1190" y1="65" x2="1190" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="1230" y1="65" x2="1230" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="1270" y1="65" x2="1270" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="1310" y1="65" x2="1310" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="1350" y1="65" x2="1350" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="1390" y1="65" x2="1390" y2="792" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="10" y1="85" x2="1410" y2="85" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="10" y1="125" x2="1410" y2="125" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="10" y1="165" x2="1410" y2="165" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="10" y1="205" x2="1410" y2="205" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="10" y1="245" x2="1410" y2="245" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="10" y1="285" x2="1410" y2="285" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="10" y1="325" x2="1410" y2="325" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="10" y1="365" x2="1410" y2="365" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="10" y1="405" x2="1410" y2="405" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="10" y1="445" x2="1410" y2="445" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="10" y1="485" x2="1410" y2="485" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="10" y1="525" x2="1410" y2="525" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="10" y1="565" x2="1410" y2="565" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="10" y1="605" x2="1410" y2="605" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="10" y1="645" x2="1410" y2="645" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="10" y1="685" x2="1410" y2="685" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="10" y1="725" x2="1410" y2="725" stroke="#F1F5F9" stroke-width="0.7"/>
+  <line x1="10" y1="765" x2="1410" y2="765" stroke="#F1F5F9" stroke-width="0.7"/>
+  <rect x="10" y="10" width="1400" height="52" fill="#0F2942"/>
+  <rect x="10" y="62" width="1400" height="3" fill="#1D4ED8"/>
+  <text x="26" y="33" font-family="Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="15.5" font-weight="700" fill="#FFFFFF">Complete Open-Source Stage 2 + Stage 3 RISC-V Turbo SoC (217.25 MHz Live Silicon)</text>
+  <text x="26" y="51" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10.2" fill="#CBD5E1">rv32i_turbo_core (241.9 MHz) + On-Chip PLLA/DCS Turbo DFS (50M&lt;-&gt;216.7M) + Stage-3 LUT-Only DMA + Dual SPI + Hardware PMU</text>
+  <rect x="1194" y="19" width="202" height="34" rx="2" fill="#1E3A5F" stroke="#3B82F6" stroke-width="0.9"/>
+  <text x="1295" y="33" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#93C5FD">FIG. 5 · SPEC2SIGNOFF</text>
+  <text x="1295" y="47" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9" fill="#E2E8F0">IEEE CASS TRACK 8 · GW5A-25A</text>
+  <rect x="28" y="88" width="308" height="122" rx="3" fill="#FEF2F2" stroke="#B91C1C" stroke-width="1.5"/>
+  <path d="M31,88 H333 Q336,88 336,91 V110 H28 V91 Q28,88 31,88 Z" fill="#B91C1C"/>
+  <text x="35" y="103" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#CBD5E1">PLLA+DCS</text>
+  <text x="192.0" y="103" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#FFFFFF">Clocking &amp; Glitchless Turbo DFS</text>
+  <text x="182.0" y="135.0" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="600" fill="#0F2942">50 MHz Crystal -&gt; GW5A PLLA (f_VCO=1300M)</text>
+  <text x="182.0" y="149.5" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#B91C1C">CLKOUT0 = 216.667 MHz (Turbo, ODIV0=6)</text>
+  <text x="182.0" y="164.0" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#0F766E">CLKOUT1 =  50.000 MHz (Eco,   ODIV1=26)</text>
+  <text x="182.0" y="178.5" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="600" fill="#334155">Hard DCS (1/8, SELFORCE=0): Auto / SW0</text>
+  <text x="182.0" y="193.0" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#64748B">soc_rst_sync: 2-Level Fanout Reset Tree</text>
+  <rect x="28" y="254" width="308" height="180" rx="3" fill="#FFFFFF" stroke="#0F2942" stroke-width="1.5"/>
+  <path d="M31,254 H333 Q336,254 336,257 V276 H28 V257 Q28,254 31,254 Z" fill="#0F2942"/>
+  <text x="35" y="269" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#CBD5E1">RV32I</text>
+  <text x="192.0" y="269" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#FFFFFF">rv32i_turbo_core (Default CPU)</text>
+  <text x="182.0" y="315.5" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#0F2942">100% Open-Source RV32I (0 Encrypted IP!)</text>
+  <text x="182.0" y="330.0" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#0F766E">241.875 MHz Standalone · 0 DSPs · 2 SDPB RF</text>
+  <text x="182.0" y="344.5" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#334155">16b Split-Carry ALU · 4b/1b Shifter · 1-Hot</text>
+  <text x="182.0" y="359.0" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="600" fill="#334155">PROGADDR_RESET = 0x8000_0000</text>
+  <text x="182.0" y="373.5" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="600" fill="#B91C1C">PROGADDR_IRQ   = 0x8000_0020 (Level R16)</text>
+  <text x="182.0" y="388.0" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#64748B">Binary/IRQ-compatible w/ picorv32_axi</text>
+  <text x="182.0" y="402.5" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="400" fill="#64748B">(selectable via USE_TURBO_CPU = 0)</text>
+  <path d="M 182 210 V 252" fill="none" stroke="#B91C1C" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#m_r)"/>
+  <text x="192" y="234" text-anchor="start" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9.2" font-weight="700" fill="#B91C1C">w_clk_soc (50M &lt;-&gt; 216.67M)</text>
+  <rect x="392" y="232" width="186" height="224" rx="3" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.5"/>
+  <path d="M395,232 H575 Q578,232 578,235 V254 H392 V235 Q392,232 395,232 Z" fill="#1D4ED8"/>
+  <text x="399" y="247" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#CBD5E1">BUS</text>
+  <text x="495.0" y="247" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#FFFFFF">soc_axil_decoder</text>
+  <text x="485.0" y="315.5" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#0F2942">1-to-8 Full-Slice</text>
+  <text x="485.0" y="330.0" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#0F2942">AXI4-Lite Interconnect</text>
+  <text x="485.0" y="344.5" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="600" fill="#1D4ED8">Forward AW/W/AR Slice</text>
+  <text x="485.0" y="359.0" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="600" fill="#1D4ED8">Reverse B/R Reg Slice</text>
+  <text x="485.0" y="373.5" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="400" fill="#334155">Decodes addr[31:16]</text>
+  <text x="485.0" y="388.0" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#64748B">Zero combinational</text>
+  <text x="485.0" y="402.5" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#0F766E">slave-&gt;CPU path!</text>
+  <path d="M 336 344 H 390" fill="none" stroke="#0F2942" stroke-width="2.2" stroke-linejoin="round" marker-start="url(#m_n)" marker-end="url(#m_n)"/>
+  <line x1="359" y1="349" x2="367" y2="339" stroke="#334155" stroke-width="1.3"/>
+  <text x="363" y="335" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9.2" font-weight="600" fill="#64748B">AXI4-Lite</text>
+  <path d="M 578 344 H 616" fill="none" stroke="#0F2942" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M 616 112 V 698" fill="none" stroke="#0F2942" stroke-width="2.2" stroke-linejoin="round"/>
+  <rect x="654" y="84" width="336" height="56" rx="3" fill="#FEF2F2" stroke="#B91C1C" stroke-width="1.5"/>
+  <path d="M657,84 H987 Q990,84 990,87 V106 H654 V87 Q654,84 657,84 Z" fill="#B91C1C"/>
+  <text x="661" y="99" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#CBD5E1">S7</text>
+  <text x="832.0" y="99" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#FFFFFF">soc_axil_default_slave</text>
+  <text x="822.0" y="127.0" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="600" fill="#334155">0x0000_0000 · R15 Trap (SLVERR / 0xDEADBEEF)</text>
+  <circle cx="616" cy="112.0" r="3.0" fill="#0F2942"/>
+  <path d="M 616 112.0 H 652" fill="none" stroke="#0F2942" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#m_n)"/>
+  <rect x="654" y="152" width="336" height="74" rx="3" fill="#FFFFFF" stroke="#0F2942" stroke-width="1.5"/>
+  <path d="M657,152 H987 Q990,152 990,155 V174 H654 V155 Q654,152 657,152 Z" fill="#0F2942"/>
+  <text x="661" y="167" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#CBD5E1">S6</text>
+  <text x="832.0" y="167" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#FFFFFF">soc_bram_axil (32 KB TDP)</text>
+  <text x="822.0" y="196.8" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="600" fill="#334155">0x8000_0000 · 16x DPB OREG (100% CE/OCE gated)</text>
+  <text x="822.0" y="211.2" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#334155">Port A: CPU ITCM/DTCM  |  Port B: Stage-3 DMA</text>
+  <circle cx="616" cy="189.0" r="3.0" fill="#0F2942"/>
+  <path d="M 616 189.0 H 652" fill="none" stroke="#0F2942" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#m_n)"/>
+  <rect x="654" y="238" width="336" height="66" rx="3" fill="#EFF6FF" stroke="#1D4ED8" stroke-width="1.5"/>
+  <path d="M657,238 H987 Q990,238 990,241 V260 H654 V241 Q654,238 657,238 Z" fill="#1D4ED8"/>
+  <text x="661" y="253" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#CBD5E1">S2</text>
+  <text x="832.0" y="253" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#FFFFFF">soc_stream_pio (Stage 2)</text>
+  <text x="822.0" y="278.8" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="600" fill="#334155">0x4002_0000 · E3/R13/R14 Atomic MMIO&lt;-&gt;AXIS</text>
+  <text x="822.0" y="293.2" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#334155">Used for live PIO vs DMA Cycle Race benchmark</text>
+  <circle cx="616" cy="271.0" r="3.0" fill="#0F2942"/>
+  <path d="M 616 271.0 H 652" fill="none" stroke="#0F2942" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#m_n)"/>
+  <rect x="654" y="316" width="336" height="74" rx="3" fill="#F5F3FF" stroke="#6D28D9" stroke-width="1.5"/>
+  <path d="M657,316 H987 Q990,316 990,319 V338 H654 V319 Q654,316 657,316 Z" fill="#6D28D9"/>
+  <text x="661" y="331" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#CBD5E1">S3</text>
+  <text x="832.0" y="331" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#FFFFFF">soc_stream_dma (Stage 3)</text>
+  <text x="822.0" y="360.8" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="600" fill="#334155">0x4003_0000 · LUT-Only Descriptor DMA (0 DSP)</text>
+  <text x="822.0" y="375.2" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#334155">Autonomous Port-B W/Bias + Act + Out Drain</text>
+  <circle cx="616" cy="353.0" r="3.0" fill="#0F2942"/>
+  <path d="M 616 353.0 H 652" fill="none" stroke="#0F2942" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#m_n)"/>
+  <rect x="654" y="402" width="336" height="86" rx="3" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.5"/>
+  <path d="M657,402 H987 Q990,402 990,405 V424 H654 V405 Q654,402 657,402 Z" fill="#0F766E"/>
+  <text x="661" y="417" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#CBD5E1">S0</text>
+  <text x="832.0" y="417" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#FFFFFF">systolic_accelerator_top</text>
+  <text x="822.0" y="445.5" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="600" fill="#334155">0x4000_0000 · Frozen Stage-1 M12 (N=4, 6.93 GOPS)</text>
+  <text x="822.0" y="460.0" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#334155">8x MULTADDALU12X12 + 4x Sparsity MULT27X36</text>
+  <text x="822.0" y="474.5" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#334155">DCE Clock-Tree Gated (w_clk_dp @ 220.19 MHz)</text>
+  <circle cx="616" cy="445.0" r="3.0" fill="#0F2942"/>
+  <path d="M 616 445.0 H 652" fill="none" stroke="#0F2942" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#m_n)"/>
+  <rect x="654" y="500" width="336" height="62" rx="3" fill="#FFFBEB" stroke="#B45309" stroke-width="1.5"/>
+  <path d="M657,500 H987 Q990,500 990,503 V522 H654 V503 Q654,500 657,500 Z" fill="#B45309"/>
+  <text x="661" y="515" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#CBD5E1">S1</text>
+  <text x="832.0" y="515" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#FFFFFF">axi_lite_spi_master #0</text>
+  <text x="822.0" y="538.8" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="600" fill="#334155">0x4001_0000 · Frozen M16 · DFS-Aware Divider</text>
+  <text x="822.0" y="553.2" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#334155">Drives 0.96&quot; ST7735S IPS LCD @ 12.0-12.5 MHz</text>
+  <circle cx="616" cy="531.0" r="3.0" fill="#0F2942"/>
+  <path d="M 616 531.0 H 652" fill="none" stroke="#0F2942" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#m_n)"/>
+  <rect x="654" y="574" width="336" height="56" rx="3" fill="#FFFBEB" stroke="#B45309" stroke-width="1.5"/>
+  <path d="M657,574 H987 Q990,574 990,577 V596 H654 V577 Q654,574 657,574 Z" fill="#B45309"/>
+  <text x="661" y="589" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#CBD5E1">S5</text>
+  <text x="832.0" y="589" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#FFFFFF">axi_lite_spi_master #1</text>
+  <text x="822.0" y="617.0" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="600" fill="#334155">0x4005_0000 · Frozen M16 · Aux SPI / Self-Test</text>
+  <circle cx="616" cy="602.0" r="3.0" fill="#0F2942"/>
+  <path d="M 616 602.0 H 652" fill="none" stroke="#0F2942" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#m_n)"/>
+  <rect x="654" y="642" width="336" height="82" rx="3" fill="#F1F5F9" stroke="#475569" stroke-width="1.5"/>
+  <path d="M657,642 H987 Q990,642 990,645 V664 H654 V645 Q654,642 657,642 Z" fill="#475569"/>
+  <text x="661" y="657" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#CBD5E1">S4</text>
+  <text x="832.0" y="657" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#FFFFFF">soc_gpio_axil + Hardware PMU</text>
+  <text x="822.0" y="690.8" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="600" fill="#334155">0x4004_0000 · LEDx8, BTN 4+4, S2, Sys Timer</text>
+  <text x="822.0" y="705.2" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="10.5" font-weight="400" fill="#334155">PMU_CTRL(0x10) · SPARSITY(0x14) · TURBO(0x18)</text>
+  <circle cx="616" cy="683.0" r="3.0" fill="#0F2942"/>
+  <path d="M 616 683.0 H 652" fill="none" stroke="#0F2942" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#m_n)"/>
+  <path d="M 990 198 H 1044 V 342 H 992" fill="none" stroke="#6D28D9" stroke-width="2.0" stroke-linejoin="round" marker-start="url(#m_p)" marker-end="url(#m_p)"/>
+  <text x="1052" y="266" text-anchor="start" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9.5" font-weight="700" fill="#6D28D9">BRAM Port B</text>
+  <text x="1052" y="280" text-anchor="start" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="8.8" font-weight="400" fill="#64748B">32b @ 216.7M</text>
+  <path d="M 990 270 H 1018 V 432 H 992" fill="none" stroke="#1D4ED8" stroke-width="1.6" stroke-linejoin="round" marker-start="url(#m_b)" marker-end="url(#m_b)"/>
+  <path d="M 990 364 H 1030 V 448 H 992" fill="none" stroke="#6D28D9" stroke-width="1.8" stroke-linejoin="round" marker-start="url(#m_p)" marker-end="url(#m_p)"/>
+  <text x="1038" y="418" text-anchor="start" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9.2" font-weight="700" fill="#0F2942">AXI4-Stream MUX</text>
+  <text x="1038" y="432" text-anchor="start" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="8.6" font-weight="400" fill="#64748B">s_axis_w/act &lt;-&gt; out</text>
+  <path d="M 990 468 H 1024 V 672 H 992" fill="none" stroke="#0F766E" stroke-width="1.4" stroke-linejoin="round" stroke-dasharray="4 3" marker-end="url(#m_t)"/>
+  <text x="1032" y="608" text-anchor="start" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="8.8" font-weight="400" fill="#0F766E">Zero-lane obs</text>
+  <path d="M 654 708 H 362 V 162 H 338" fill="none" stroke="#B91C1C" stroke-width="1.6" stroke-linejoin="round" stroke-dasharray="5 3" marker-end="url(#m_r)"/>
+  <text x="372" y="724" text-anchor="start" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9.2" font-weight="700" fill="#B91C1C">o_turbo_req (accel_busy | dma_active | SW0) -&gt; DCS</text>
+  <path d="M 654 472 H 480 V 586 H 164 V 436" fill="none" stroke="#B45309" stroke-width="1.6" stroke-linejoin="round" stroke-dasharray="6 3" marker-end="url(#m_a)"/>
+  <path d="M 654 532 H 504 V 586" fill="none" stroke="#B45309" stroke-width="1.6" stroke-linejoin="round" stroke-dasharray="6 3"/>
+  <circle cx="504" cy="586" r="2.8" fill="#B45309"/>
+  <text x="174" y="578" text-anchor="start" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9.5" font-weight="700" fill="#B45309">R16 Level IRQs: irq[0] = done_irq, irq[1] = spi0_irq</text>
+  <rect x="1148" y="84" width="244" height="198" rx="3" fill="#F8FAFC" stroke="#0F2942" stroke-width="1.5"/>
+  <path d="M1151,84 H1389 Q1392,84 1392,87 V106 H1148 V87 Q1148,84 1151,84 Z" fill="#0F2942"/>
+  <text x="1155" y="99" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#CBD5E1">GW5A</text>
+  <text x="1280.0" y="99" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#FFFFFF">Silicon Sign-Off</text>
+  <text x="1270.0" y="147.2" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#B91C1C">w_clk_soc: 217.253 MHz (0/0/0)</text>
+  <text x="1270.0" y="161.8" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#0F766E">w_clk_dp : 220.185 MHz (DCE)</text>
+  <text x="1270.0" y="176.2" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="600" fill="#0F2942">Logic: 4,098 (17.8%) | FF: 3,918</text>
+  <text x="1270.0" y="190.8" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="400" fill="#334155">BSRAM: 26/56 | DSP: 16/28</text>
+  <text x="1270.0" y="205.2" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#0F766E">Peak : 6.933 GOPS @ 281.8 mW</text>
+  <text x="1270.0" y="219.8" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#0F766E">       (24.61 GOPS/W Total!)</text>
+  <text x="1270.0" y="234.2" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="600" fill="#1D4ED8">Mixed: 81.6 mW (27.8 C Tj)</text>
+  <text x="1270.0" y="248.8" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="400" fill="#64748B">Eco  : 80.5 mW (~72mW @ 50M)</text>
+  <rect x="1148" y="488" width="244" height="236" rx="3" fill="#FFFFFF" stroke="#B45309" stroke-width="1.5"/>
+  <path d="M1151,488 H1389 Q1392,488 1392,491 V510 H1148 V491 Q1148,488 1151,488 Z" fill="#B45309"/>
+  <text x="1155" y="503" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="700" fill="#CBD5E1">26 PINS</text>
+  <text x="1280.0" y="503" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#FFFFFF">Tang Primer 25K PMOD I/O</text>
+  <text x="1270.0" y="555.8" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#B45309">Top PMOD (SPI0 @ 12.5 MHz):</text>
+  <text x="1270.0" y="570.2" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="400" fill="#334155">  0.96&quot; ST7735S IPS LCD (160x80)</text>
+  <text x="1270.0" y="584.8" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#0F2942">Mid PMOD (GPIO Out):</text>
+  <text x="1270.0" y="599.2" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="400" fill="#334155">  PMOD-LEDx8 (LED6 = Turbo!)</text>
+  <text x="1270.0" y="613.8" text-anchor="middle" font-family="Segoe UI, Inter, Helvetica Neue, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#1D4ED8">Bot PMOD (GPIO In):</text>
+  <text x="1270.0" y="628.2" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="400" fill="#334155">  BTN0-3: Pages 1-4</text>
+  <text x="1270.0" y="642.8" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="600" fill="#B91C1C">  SW0: Force 216.7M Turbo</text>
+  <text x="1270.0" y="657.2" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="600" fill="#0F766E">  SW1: ReLU &lt;-&gt; Leaky Sparsity</text>
+  <text x="1270.0" y="671.8" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="600" fill="#6D28D9">  SW2-3: 4 Digits (&#x27;8&#x27;,&#x27;0&#x27;,&#x27;1&#x27;,&#x27;7&#x27;)</text>
+  <text x="1270.0" y="686.2" text-anchor="middle" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="10" font-weight="400" fill="#64748B">Dock S1: Reset | S2: Re-run</text>
+  <path d="M 990 530 H 1146" fill="none" stroke="#B45309" stroke-width="1.8" stroke-linejoin="round" marker-end="url(#m_a)"/>
+  <path d="M 990 682 H 1146" fill="none" stroke="#475569" stroke-width="1.8" stroke-linejoin="round" marker-start="url(#m_k)" marker-end="url(#m_k)"/>
+  <line x1="10" y1="792" x2="1410" y2="792" stroke="#CBD5E1" stroke-width="1"/>
+  <text x="24" y="805" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9" fill="#64748B">Sipeed Tang Primer 25K (GW5A-LV25MG121NES) · 217.25 MHz Post-PnR (0/0/0) · Rev 2.0 Sign-Off</text>
+  <text x="1396" y="805" text-anchor="end" font-family="Consolas, Menlo, Monaco, Courier New, monospace" font-size="9" fill="#64748B">All widths shown for N=4 (parameterized N=4/8 verified)</text>
+</svg>
