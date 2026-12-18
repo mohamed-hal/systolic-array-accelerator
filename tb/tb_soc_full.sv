@@ -72,8 +72,13 @@ module tb_soc_full;
     integer irq1_seen;
     integer dma_seen;
     integer errors;
+    reg [1023:0] vcd_file;
 
     initial begin
+        if ($value$plusargs("DUMP_VCD=%s", vcd_file)) begin
+            $dumpfile(vcd_file);
+            $dumpvars(0, dut);
+        end
         arst_n    = 1'b0;
         btn_raw   = 9'd0;
         cyc       = 0;

@@ -1,0 +1,12 @@
+// ============================================================================
+// Project : 2D Systolic Array AI Accelerator & RISC-V SoC (IEEE CASS Track 8)
+// File    : fpga/constraints/pblock_soc.cst
+// Target  : GW5A-LV25MG121NES (DSP spine sits on Row 19: R19C14 .. R19C65)
+// Purpose : Gowin Native Physical Floorplan (GROUP / GRP_LOC = PBlock).
+//           Anchors the PPU (u_stage1 MULT27X36 DSPs + u_stage2 Round-Half-Up
+//           shifters) tightly around R19C20..R19C38 to minimize critical-path
+//           DSP-to-LUT wire delay without over-congesting the PicoRV32 CPU.
+// ============================================================================
+
+GROUP pb_ppu = {"u_soc/u_accel/u_ppu/*"};
+GRP_LOC pb_ppu R[15:23]C[18:42];
