@@ -3,10 +3,10 @@
 # Script       : scripts/run_all_modelsim.ps1
 # Description  : One-click Windows PowerShell full regression runner:
 #                1) Regenerates golden vectors (model/golden_model.py)
-#                2) Compiles and lints all 24 RTL/FPGA Verilog files (vlog -lint)
+#                2) Compiles and lints all 33 RTL/FPGA/SoC Verilog files (vlog -lint)
 #                3) Runs all 11 unit & SPI testbenches
 #                4) Runs tb_systolic_top for BOTH N=4 and N=8 (T1-T7)
-#                5) Runs tb_stage15_rom_demo (Tang Primer 25K bring-up top)
+#                5) Runs tb_stage15_rom_demo & tb_soc_full (PicoRV32 Stage 2/3 SoC)
 # Usage        : powershell -ExecutionPolicy Bypass -File scripts/run_all_modelsim.ps1
 # ============================================================================
 $ErrorActionPreference = "Stop"
@@ -30,7 +30,7 @@ Pop-Location
 
 Write-Host ""
 Write-Host "====================================================================" -ForegroundColor Cyan
-Write-Host "  2) Compiling & Linting All 24 RTL/FPGA Modules (vlog -lint)" -ForegroundColor Cyan
+Write-Host "  2) Compiling & Linting All 33 RTL/FPGA/SoC Modules (vlog -lint)" -ForegroundColor Cyan
 Write-Host "====================================================================" -ForegroundColor Cyan
 Push-Location $WorkDir
 vlib work | Out-Null
@@ -59,8 +59,26 @@ $RtlFiles = @(
     "fpga/font5x7_rom.v",
     "fpga/img32x32_rom.v",
     "fpga/st7735_lcd_ctrl.v",
-    "fpga/stage15_rom_demo_top.v"
+    "fpga/stage15_rom_demo_top.v",
+    "rtl/soc/soc_rst_sync.v",
+    "rtl/soc/soc_axil_default_slave.v",
+    "rtl/soc/soc_bram_axil.v",
+    "rtl/soc/soc_stream_pio.v",
+    "rtl/soc/soc_stream_dma.v",
+    "rtl/soc/soc_gpio_axil.v",
+    "rtl/soc/soc_axil_decoder.v",
+    "rtl/soc/soc_top.v",
+    "fpga/tang_primer_25k_soc_top.v"
 )
+
+# Compile third-party open-source PicoRV32 (ISC License)
+$picoOut = & vlog -quiet -work work (Join-Path $RepoRoot "rtl/soc/picorv32.v") 2>&1
+if ($LASTEXITCODE -ne 0) {
+    $picoOut | ForEach-Object { Write-Host $_ }
+    Write-Host "[FAIL] Compile failed on rtl/soc/picorv32.v" -ForegroundColor Red
+    Pop-Location
+    exit $LASTEXITCODE
+}
 
 foreach ($f in $RtlFiles) {
     $fullPath = Join-Path $RepoRoot $f
@@ -99,7 +117,8 @@ $TbFiles = @(
     "tb/tb_control_fsm.sv",
     "tb/tb_spi_master.sv",
     "tb/tb_systolic_top.sv",
-    "tb/tb_stage15_rom_demo.sv"
+    "tb/tb_stage15_rom_demo.sv",
+    "tb/tb_soc_full.sv"
 )
 
 $TbInc = "+incdir+" + (Join-Path $RepoRoot "tb")
@@ -163,8 +182,22 @@ Invoke-Sim -Label "tb_systolic_top (N=4)" -SimArgs @("-GN=4", "+VEC_DIR=$VecDir"
 Invoke-Sim -Label "tb_systolic_top (N=8)" -SimArgs @("-GN=8", "+VEC_DIR=$VecDir", "tb_systolic_top")
 Invoke-Sim -Label "tb_stage15_rom_demo"   -SimArgs @("tb_stage15_rom_demo")
 
+# Run full PicoRV32 SoC simulation from RepoRoot so firmware/sim_b*.hex resolves cleanly
+Pop-Location
+Push-Location $RepoRoot
+$socOut = & vsim -c -work "$WorkDir/work" tb_soc_full -do "run 10ms; quit -f" 2>&1
+$socFail = $socOut | Select-String -Pattern "(\[FAIL\]|FAIL:|Fatal:|Errors:\s*[1-9])"
+if (($LASTEXITCODE -ne 0) -or $socFail) {
+    $socOut | ForEach-Object { Write-Host $_ }
+    Write-Host "[FAIL] tb_soc_full" -ForegroundColor Red
+    Pop-Location
+    exit 1
+}
+$socPass = ($socOut | Select-String -Pattern "PASS:" | Select-Object -Last 1)
+Write-Host ("  [PASS] {0,-26} -> {1}" -f "tb_soc_full (Stage 2+3)", $socPass.Line.Trim('#', ' ')) -ForegroundColor Green
+
 Pop-Location
 Write-Host ""
 Write-Host "====================================================================" -ForegroundColor Green
-Write-Host "  ALL 14 SIMULATION RUNS & 24 RTL LINT CHECKS PASSED (0 ERRORS)!" -ForegroundColor Green
+Write-Host "  ALL 15 SIMULATION RUNS & 33 RTL LINT CHECKS PASSED (0 ERRORS)!" -ForegroundColor Green
 Write-Host "====================================================================" -ForegroundColor Green
