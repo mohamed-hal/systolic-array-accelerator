@@ -1,0 +1,862 @@
+/* ============================================================================
+ * Project     : 2D Systolic Array AI Accelerator & RISC-V SoC (IEEE CASS Track 8)
+ * File        : firmware/main.c
+ * Target CPU  : Open-Source PicoRV32 RV32I (picorv32_axi, 50 MHz, 32 KB BRAM)
+ * Description : Full Stage 2 + Stage 3 SoC Firmware:
+ *                 1) Default-slave & BRAM OOB trap verification (Rule R15)
+ *                 2) Stage 2 Stream PIO + real irq[0] ISR (Golden 4x8x4 GEMM)
+ *                 3) Stage 3 LUT-only Stream DMA (Golden GEMM + multi-tile)
+ *                 4) Dual SPI Master self-test (SPI0 + SPI1 + irq[1] in sim)
+ *                 5) Live 32x32 4-Channel 3x3 CNN Conv2D via Stage 3 DMA
+ *                 6) Interactive 4-Page 0.96" ST7735S LCD UI over SPI0
+ *                    controlled by PMOD-BTN 4+4 & Dock S2 with PMOD-LEDx8
+ * ============================================================================ */
+
+#include <stdint.h>
+#include "soc_regs.h"
+
+/* --------------------------------------------------------------------------
+ * Global ISR & Benchmark State
+ * -------------------------------------------------------------------------- */
+static volatile uint32_t g_accel_irq_cnt = 0;
+static volatile uint32_t g_spi0_irq_cnt  = 0;
+static volatile uint32_t g_spi0_rx_last  = 0;
+
+static uint32_t g_pass_flags   = 0;
+static uint32_t g_pio_tot_cyc  = 0;
+static uint32_t g_pio_acc_cyc  = 0;
+static uint32_t g_dma_cyc      = 0;
+static uint32_t g_dma_acc_cyc  = 0;
+static uint32_t g_conv_acc_cyc = 0;
+static uint32_t g_conv_act_cyc = 0;
+static uint32_t g_run_count    = 0;
+
+/* Golden 4x8x4 (TK=2, Bias+ReLU, M0=1, shift=0) Buffers in DTCM for DMA/PIO */
+static const uint32_t g_gemm_w[12] = {
+    0x0000000Au, 0xFFFFFFE7u, 0x00000028u, 0xFFFFFFF1u, /* 4x INT32 Bias */
+    0x0002FF01u, 0x03FF0102u, 0xFE0102FFu, 0x01FE0300u, /* K-tile 0 Weights */
+    0x0201FE03u, 0xFF0301FEu, 0x04FF0001u, 0x0102FD02u  /* K-tile 1 Weights */
+};
+
+static const uint32_t g_gemm_a[8] = {
+    0x04030201u, 0x08FA04FEu, 0xFDFD0303u, 0xFE04FB0Au, /* K-tile 0 Acts */
+    0x08070605u, 0xF905FD01u, 0xFEFE0202u, 0xFF02FC08u  /* K-tile 1 Acts */
+};
+
+static const uint32_t g_gemm_exp[4] = {
+    0x1D430026u, 0x23000916u, 0x00340012u, 0x00410026u
+};
+
+/* Multi-tile (TM=1, TP=2, TK=2, Mtile=4) DMA buffers */
+static uint32_t g_mt_w[24];
+static uint32_t g_mt_a[16];
+static uint32_t g_mt_o[8];
+
+/* Single-tile DMA output buffer */
+static uint32_t g_gemm_out_pio[4];
+static uint32_t g_gemm_out_dma[4];
+
+/* 4-Channel 3x3 Conv2D Weights (TK=3, N=4 -> 12 beats, no bias):
+ *   Col 0: ORIG (+2 center)
+ *   Col 1: DX   Sobel-X [-1,0,1; -2,0,2; -1,0,1]
+ *   Col 2: DY   Sobel-Y [-1,-2,-1; 0,0,0; 1,2,1]
+ *   Col 3: EDG  Laplacian [-1,-1,-1; -1,+8,-1; -1,-1,-1]
+ */
+static const uint32_t g_conv_w[12] = {
+    /* K-tile 0: p0..p3 */
+    0xFFFFFF00u, /* p0: c0= 0, c1=-1, c2=-1, c3=-1 */
+    0xFFFE0000u, /* p1: c0= 0, c1= 0, c2=-2, c3=-1 */
+    0xFFFF0100u, /* p2: c0= 0, c1=+1, c2=-1, c3=-1 */
+    0xFF00FE00u, /* p3: c0= 0, c1=-2, c2= 0, c3=-1 */
+    /* K-tile 1: p4..p7 */
+    0x08000002u, /* p4: c0=+2, c1= 0, c2= 0, c3=+8 */
+    0xFF000200u, /* p5: c0= 0, c1=+2, c2= 0, c3=-1 */
+    0xFF01FF00u, /* p6: c0= 0, c1=-1, c2=+1, c3=-1 */
+    0xFF020000u, /* p7: c0= 0, c1= 0, c2=+2, c3=-1 */
+    /* K-tile 2: p8, 0, 0, 0 */
+    0xFF010100u, /* p8: c0= 0, c1=+1, c2=+1, c3=-1 */
+    0x00000000u,
+    0x00000000u,
+    0x00000000u
+};
+
+/* 32x32 Input Image (1 KB) + 4-Ch Output Framebuffer (4 KB) + 1-Tile DMA Buf (192 B) */
+static uint8_t  g_img32[1024];
+static uint32_t g_conv_out[1024];
+static uint32_t g_conv_tile_a[48]; /* Mtile=16 * TK=3 = 48 beats */
+
+/* --------------------------------------------------------------------------
+ * Rule R16 Strict Level-Sensitive Interrupt Handler (called from 0x8000_0020)
+ *   1) Read STATUS
+ *   2) Clear hardware interrupt source BEFORE returning to retirq
+ * -------------------------------------------------------------------------- */
+void soc_irq_handler(uint32_t irq_mask)
+{
+    if (irq_mask & (1u << 0)) {
+        uint32_t st = ACCEL_STATUS;
+        (void)st;
+        ACCEL_CTRL = ACCEL_CTRL_DONE_CLEAR;
+        g_accel_irq_cnt++;
+    }
+    if (irq_mask & (1u << 1)) {
+        uint32_t st = SPI_STATUS(SPI0_BASE);
+        if (st & SPI_STAT_RX_VALID) {
+            g_spi0_rx_last = SPI_RX_DATA(SPI0_BASE);
+        }
+        g_spi0_irq_cnt++;
+    }
+}
+
+#ifndef SIM_MODE
+/* --------------------------------------------------------------------------
+ * Timing Delay Helper (50 MHz SYS_TIMER -> 50,000 cycles = 1 ms)
+ * -------------------------------------------------------------------------- */
+static void delay_cycles(uint32_t cyc)
+{
+    uint32_t start = SYS_TIMER;
+    while ((uint32_t)(SYS_TIMER - start) < cyc) {
+        /* busy wait */
+    }
+}
+#endif
+
+/* --------------------------------------------------------------------------
+ * Test 1: Rule R15 Default Slave & BRAM OOB Trap Test
+ * -------------------------------------------------------------------------- */
+static uint32_t test_default_slave_trap(void)
+{
+    uint32_t v0 = REG32(TRAP_BASE);
+    uint32_t v1 = REG32(BRAM_OOB_BASE);
+    /* Write to trap region must return SLVERR without hanging CPU */
+    REG32(TRAP_BASE + 0x10u) = 0x12345678u;
+    return (v0 == 0xDEADBEEFu && v1 == 0xDEADBEEFu) ? 1u : 0u;
+}
+
+/* --------------------------------------------------------------------------
+ * Test 2: Stage 2 Stream PIO + Real irq[0] Interrupt (Spec §6.6 12-Step Flow)
+ * -------------------------------------------------------------------------- */
+static uint32_t run_gemm_pio_irq(void)
+{
+    uint32_t irq_before = g_accel_irq_cnt;
+    uint32_t t0, i, out_idx = 0;
+
+    /* Steps 4-5: Configure Accelerator (4x8x4, TK=2, Mtile=4, Bias+ReLU) */
+    ACCEL_TILE_CFG  = 0x00000402u;
+    ACCEL_PPU_CFG   = 0x00000005u;
+    ACCEL_QUANT_CFG = 0x00000001u;
+    ACCEL_TILE_CNT  = 0x00000101u;
+
+    /* Step 7: Clear stale done */
+    ACCEL_CTRL = ACCEL_CTRL_DONE_CLEAR;
+
+    /* Unmask irq[0] (done_irq) */
+    picorv32_maskirq(~(1u << 0));
+
+    t0 = SYS_TIMER;
+
+    /* Step 8: Start BEFORE feeding streams (§6.6) */
+    ACCEL_CTRL = ACCEL_CTRL_START;
+
+    /* Step 9: Push 4 biases (WDATA_BIAS) + first K-tile of 4 weights (WDATA) */
+    for (i = 0; i < 4u; i++) {
+        while (!(PIO_STATUS & PIO_STAT_W_READY)) {}
+        PIO_WDATA_BIAS = g_gemm_w[i];
+    }
+    for (i = 4u; i < 8u; i++) {
+        while (!(PIO_STATUS & PIO_STAT_W_READY)) {}
+        PIO_WDATA = g_gemm_w[i];
+    }
+
+    /* Step 10: Interleave W1 + A0..A7 with result draining */
+    for (i = 0; i < 8u; i++) {
+        if (i < 4u) {
+            while (!(PIO_STATUS & PIO_STAT_W_READY)) {
+                if ((PIO_STATUS & PIO_STAT_R_VALID) && out_idx < 4u) {
+                    g_gemm_out_pio[out_idx++] = PIO_RDATA;
+                }
+            }
+            PIO_WDATA = g_gemm_w[8u + i];
+        }
+        while (!(PIO_STATUS & PIO_STAT_A_READY)) {
+            if ((PIO_STATUS & PIO_STAT_R_VALID) && out_idx < 4u) {
+                g_gemm_out_pio[out_idx++] = PIO_RDATA;
+            }
+        }
+        if (i == 7u) {
+            PIO_ADATA_LAST = g_gemm_a[i];
+        } else {
+            PIO_ADATA = g_gemm_a[i];
+        }
+        if ((PIO_STATUS & PIO_STAT_R_VALID) && out_idx < 4u) {
+            g_gemm_out_pio[out_idx++] = PIO_RDATA;
+        }
+    }
+
+    /* Step 11: Drain remaining output beats */
+    while (out_idx < 4u) {
+        if (PIO_STATUS & PIO_STAT_R_VALID) {
+            g_gemm_out_pio[out_idx++] = PIO_RDATA;
+        }
+    }
+
+    /* Step 12: Wait for real hardware irq[0] to fire and clear done_irq */
+    while (g_accel_irq_cnt == irq_before) {}
+
+    g_pio_tot_cyc = SYS_TIMER - t0;
+    g_pio_acc_cyc = ACCEL_CYCLE_CNT;
+
+    /* Re-mask IRQs cleanly */
+    picorv32_maskirq(0xFFFFFFFFu);
+
+    for (i = 0; i < 4u; i++) {
+        if (g_gemm_out_pio[i] != g_gemm_exp[i]) {
+            return 0u;
+        }
+    }
+    return 1u;
+}
+
+/* --------------------------------------------------------------------------
+ * Test 3A: Stage 3 LUT-Only Descriptor DMA (Golden 4x8x4 GEMM)
+ * -------------------------------------------------------------------------- */
+static uint32_t run_gemm_dma(void)
+{
+    uint32_t i;
+
+    ACCEL_TILE_CFG  = 0x00000402u;
+    ACCEL_PPU_CFG   = 0x00000005u;
+    ACCEL_QUANT_CFG = 0x00000001u;
+    ACCEL_TILE_CNT  = 0x00000101u;
+    ACCEL_CTRL      = ACCEL_CTRL_DONE_CLEAR;
+
+    DMA_W_BASE = (uint32_t)(uintptr_t)g_gemm_w;
+    DMA_W_CFG  = (8u << 24) | (4u << 16) | 12u; /* wt_pt=8, bias_pt=4, total=12 */
+    DMA_A_BASE = (uint32_t)(uintptr_t)g_gemm_a;
+    DMA_A_CFG  = (8u << 16) | 8u;               /* a_pt=8, total=8 */
+    DMA_O_BASE = (uint32_t)(uintptr_t)g_gemm_out_dma;
+    DMA_O_LEN  = 4u;
+
+    /* Start Accelerator + Start Stage 3 DMA */
+    ACCEL_CTRL = ACCEL_CTRL_START;
+    DMA_CTRL   = DMA_CTRL_START;
+
+    while (DMA_STATUS & DMA_STAT_BUSY) {}
+    while (!(ACCEL_STATUS & ACCEL_STAT_DONE)) {}
+
+    g_dma_cyc     = DMA_CYCLES;
+    g_dma_acc_cyc = ACCEL_CYCLE_CNT;
+    ACCEL_CTRL    = ACCEL_CTRL_DONE_CLEAR;
+
+    for (i = 0; i < 4u; i++) {
+        if (g_gemm_out_dma[i] != g_gemm_exp[i]) {
+            return 0u;
+        }
+    }
+    return 1u;
+}
+
+/* --------------------------------------------------------------------------
+ * Test 3B: Stage 3 Multi-Tile DMA (TM=1, TP=2, TK=2, Mtile=4 -> 2 tiles!)
+ * -------------------------------------------------------------------------- */
+static uint32_t run_multitile_dma(void)
+{
+    uint32_t i;
+    for (i = 0; i < 12u; i++) {
+        g_mt_w[i]       = g_gemm_w[i];
+        g_mt_w[12u + i] = g_gemm_w[i];
+    }
+    for (i = 0; i < 8u; i++) {
+        g_mt_a[i]      = g_gemm_a[i];
+        g_mt_a[8u + i] = g_gemm_a[i];
+    }
+
+    ACCEL_TILE_CFG  = 0x00000402u; /* Mtile=4, TK=2 */
+    ACCEL_PPU_CFG   = 0x00000005u; /* Bias + ReLU */
+    ACCEL_QUANT_CFG = 0x00000001u;
+    ACCEL_TILE_CNT  = 0x00000102u; /* TM=1, TP=2 */
+    ACCEL_CTRL      = ACCEL_CTRL_DONE_CLEAR;
+
+    DMA_W_BASE = (uint32_t)(uintptr_t)g_mt_w;
+    DMA_W_CFG  = (8u << 24) | (4u << 16) | 24u;
+    DMA_A_BASE = (uint32_t)(uintptr_t)g_mt_a;
+    DMA_A_CFG  = (8u << 16) | 16u;
+    DMA_O_BASE = (uint32_t)(uintptr_t)g_mt_o;
+    DMA_O_LEN  = 8u;
+
+    ACCEL_CTRL = ACCEL_CTRL_START;
+    DMA_CTRL   = DMA_CTRL_START;
+
+    while (DMA_STATUS & DMA_STAT_BUSY) {}
+    while (!(ACCEL_STATUS & ACCEL_STAT_DONE)) {}
+    ACCEL_CTRL = ACCEL_CTRL_DONE_CLEAR;
+
+    for (i = 0; i < 4u; i++) {
+        if (g_mt_o[i] != g_gemm_exp[i] || g_mt_o[4u + i] != g_gemm_exp[i]) {
+            return 0u;
+        }
+    }
+    return 1u;
+}
+
+/* --------------------------------------------------------------------------
+ * Test 4: Dual SPI Master Self-Test (SPI1 loopback + SPI0 IRQ in SIM_MODE)
+ * -------------------------------------------------------------------------- */
+static uint32_t test_spi_peripherals(void)
+{
+    static const uint8_t pat[4] = { 0xA5u, 0x5Au, 0x3Cu, 0xC3u };
+    uint32_t i;
+
+    /* SPI1 (0x4005_0000): Mode 0, clk_div=2, CS_n=0 */
+    SPI_CLK_DIV(SPI1_BASE) = 2u;
+    SPI_CTRL(SPI1_BASE)    = SPI_CTRL_AUX_RST_N; /* CS_n=0, Mode 0 */
+
+    for (i = 0; i < 4u; i++) {
+        while (SPI_STATUS(SPI1_BASE) & SPI_STAT_TX_FULL) {}
+        SPI_TX_DATA(SPI1_BASE) = pat[i];
+    }
+    while (SPI_STATUS(SPI1_BASE) & SPI_STAT_BUSY) {}
+    for (i = 0; i < 4u; i++) {
+        while (!(SPI_STATUS(SPI1_BASE) & SPI_STAT_RX_VALID)) {}
+        uint32_t rx = SPI_RX_DATA(SPI1_BASE) & 0xFFu;
+        if (rx != pat[i]) {
+            SPI_CTRL(SPI1_BASE) = SPI_CTRL_CS_N | SPI_CTRL_AUX_RST_N;
+            return 0u;
+        }
+    }
+    SPI_CTRL(SPI1_BASE) = SPI_CTRL_CS_N | SPI_CTRL_AUX_RST_N;
+
+#ifdef SIM_MODE
+    /* In simulation, also verify SPI0 + irq[1] (Rule R16) via BFM loopback */
+    g_spi0_irq_cnt = 0;
+    SPI_CLK_DIV(SPI0_BASE) = 2u;
+    SPI_CTRL(SPI0_BASE)    = SPI_CTRL_AUX_RST_N | SPI_CTRL_IRQ_EN; /* CS_n=0, IRQ_EN=1 */
+    picorv32_maskirq(~(1u << 1));
+    SPI_TX_DATA(SPI0_BASE) = 0x5Au;
+    while (g_spi0_irq_cnt == 0u) {}
+    picorv32_maskirq(0xFFFFFFFFu);
+    SPI_CTRL(SPI0_BASE)    = SPI_CTRL_CS_N | SPI_CTRL_AUX_RST_N;
+    if ((g_spi0_rx_last & 0xFFu) != 0x5Au) {
+        return 0u;
+    }
+#endif
+    return 1u;
+}
+
+/* --------------------------------------------------------------------------
+ * Procedural 32x32 Handwritten Digit '8' Generator (0 KB ROM overhead!)
+ *   Two overlapping bright rings: upper center (16, 10), lower center (16, 22)
+ *   Avoids RV32I mul by computing sq(d) via tiny lookup table!
+ * -------------------------------------------------------------------------- */
+static const uint16_t g_sq32[32] = {
+      0,   1,   4,   9,  16,  25,  36,  49,
+     64,  81, 100, 121, 144, 169, 196, 225,
+    256, 289, 324, 361, 400, 441, 484, 529,
+    576, 625, 676, 729, 784, 841, 900, 961
+};
+
+static uint32_t abs_u(int32_t v) { return (uint32_t)(v < 0 ? -v : v); }
+
+static void generate_digit8_image(void)
+{
+    int32_t y, x;
+    for (y = 0; y < 32; y++) {
+        uint32_t dy1 = abs_u(y - 10);
+        uint32_t dy2 = abs_u(y - 21);
+        uint32_t dy1_2 = g_sq32[dy1];
+        uint32_t dy2_2 = g_sq32[dy2];
+        for (x = 0; x < 32; x++) {
+            uint32_t dx = abs_u(x - 16);
+            uint32_t dx2 = g_sq32[dx];
+            uint32_t r1 = dx2 + dy1_2; /* upper ring: 14 <= r^2 <= 54 */
+            uint32_t r2 = dx2 + dy2_2; /* lower ring: 18 <= r^2 <= 66 */
+            uint8_t pix = 0u;
+            if ((r1 >= 14u && r1 <= 54u) || (r2 >= 18u && r2 <= 66u)) {
+                pix = 60u; /* INT8-safe bright intensity */
+            }
+            g_img32[(y << 5) + x] = pix;
+        }
+    }
+}
+
+static uint8_t img_px(int32_t y, int32_t x)
+{
+    if (y < 0 || y >= 32 || x < 0 || x >= 32) {
+        return 0u;
+    }
+    return g_img32[(y << 5) + x];
+}
+
+/* --------------------------------------------------------------------------
+ * Test 5: Live 32x32 4-Channel 3x3 CNN Convolution via Stage 3 DMA
+ *   Computes ORIG, SOBEL-X, SOBEL-Y, LAPLACIAN EDGE in parallel on silicon!
+ * -------------------------------------------------------------------------- */
+static uint32_t run_conv32_dma(void)
+{
+    uint32_t tile, row;
+    uint32_t acc_cyc_sum = 0;
+    uint32_t act_cyc_sum = 0;
+#ifdef SIM_MODE
+    /* In simulation, run 4 representative tiles across the middle of digit '8' */
+    const uint32_t tile_start = 16u;
+    const uint32_t tile_end   = 20u;
+#else
+    /* On Tang Primer 25K hardware, run ALL 64 tiles = 32x32 = 1,024 pixels = 36,864 MACs! */
+    const uint32_t tile_start = 0u;
+    const uint32_t tile_end   = 64u;
+#endif
+
+    /* Configure Accelerator once for Mtile=16, TK=3, ReLU=ON, Bias=OFF, M0=1, shift=1 */
+    ACCEL_TILE_CFG  = 0x00001003u; /* Mtile=16 (0x10), TK=3 (0x03) */
+    ACCEL_PPU_CFG   = 0x00000001u; /* act_mode=ReLU(1), bias_en=0 */
+    ACCEL_QUANT_CFG = 0x00010001u; /* shift=1, M0=1 */
+    ACCEL_TILE_CNT  = 0x00000101u; /* TM=1, TP=1 per tile */
+
+    DMA_W_BASE = (uint32_t)(uintptr_t)g_conv_w;
+    DMA_W_CFG  = (12u << 24) | (0u << 16) | 12u;
+    DMA_A_BASE = (uint32_t)(uintptr_t)g_conv_tile_a;
+    DMA_A_CFG  = (48u << 16) | 48u;
+    DMA_O_LEN  = 16u;
+
+    for (tile = tile_start; tile < tile_end; tile++) {
+        uint32_t base_px = tile << 4;
+        /* Pack im2col 3x3 patches for 16 pixels into 3 K-tiles (48 words):
+         *   k=0: rows  0..15 -> {p3, p2, p1, p0}
+         *   k=1: rows 16..31 -> {p7, p6, p5, p4}
+         *   k=2: rows 32..47 -> { 0,  0,  0, p8}
+         */
+        for (row = 0; row < 16u; row++) {
+            uint32_t pidx = base_px + row;
+            int32_t y = (int32_t)(pidx >> 5);
+            int32_t x = (int32_t)(pidx & 31u);
+            uint32_t p0 = img_px(y - 1, x - 1);
+            uint32_t p1 = img_px(y - 1, x    );
+            uint32_t p2 = img_px(y - 1, x + 1);
+            uint32_t p3 = img_px(y    , x - 1);
+            uint32_t p4 = img_px(y    , x    );
+            uint32_t p5 = img_px(y    , x + 1);
+            uint32_t p6 = img_px(y + 1, x - 1);
+            uint32_t p7 = img_px(y + 1, x    );
+            uint32_t p8 = img_px(y + 1, x + 1);
+
+            g_conv_tile_a[       row] = (p3 << 24) | (p2 << 16) | (p1 << 8) | p0;
+            g_conv_tile_a[16u +  row] = (p7 << 24) | (p6 << 16) | (p5 << 8) | p4;
+            g_conv_tile_a[32u +  row] = p8;
+        }
+
+        DMA_O_BASE = (uint32_t)(uintptr_t)&g_conv_out[base_px];
+        ACCEL_CTRL = ACCEL_CTRL_DONE_CLEAR;
+        ACCEL_CTRL = ACCEL_CTRL_START;
+        DMA_CTRL   = DMA_CTRL_START;
+
+        while (DMA_STATUS & DMA_STAT_BUSY) {}
+        while (!(ACCEL_STATUS & ACCEL_STAT_DONE)) {}
+
+        acc_cyc_sum += ACCEL_CYCLE_CNT;
+        act_cyc_sum += ACCEL_ACTIVE_CYC_CNT;
+    }
+
+    ACCEL_CTRL     = ACCEL_CTRL_DONE_CLEAR;
+    g_conv_acc_cyc = acc_cyc_sum;
+    g_conv_act_cyc = act_cyc_sum;
+
+    /* Sanity check: verify at least one non-zero edge response in Col 3 */
+    uint32_t nz = 0;
+    for (tile = (tile_start << 4); tile < (tile_end << 4); tile++) {
+        if ((g_conv_out[tile] >> 24) != 0u) {
+            nz++;
+        }
+    }
+    return (nz > 0u) ? 1u : 0u;
+}
+
+#ifndef SIM_MODE
+/* ==========================================================================
+ * ST7735S 0.96" IPS LCD Driver (160x80 RGB565) via SPI0 (0x4001_0000)
+ * ========================================================================== */
+static void spi0_wait_idle(void)
+{
+    while (SPI_STATUS(SPI0_BASE) & SPI_STAT_BUSY) {}
+}
+
+static void spi0_tx_byte(uint8_t b)
+{
+    while (SPI_STATUS(SPI0_BASE) & SPI_STAT_TX_FULL) {}
+    SPI_TX_DATA(SPI0_BASE) = b;
+}
+
+static void lcd_cmd(uint8_t c)
+{
+    spi0_wait_idle();
+    SPI_CTRL(SPI0_BASE) = SPI_CTRL_AUX_RST_N; /* CS_n=0, DC=0, RST_n=1 */
+    spi0_tx_byte(c);
+    spi0_wait_idle();
+    SPI_CTRL(SPI0_BASE) = SPI_CTRL_CS_N | SPI_CTRL_AUX_RST_N;
+}
+
+static void lcd_data(uint8_t d)
+{
+    spi0_wait_idle();
+    SPI_CTRL(SPI0_BASE) = SPI_CTRL_AUX_DC | SPI_CTRL_AUX_RST_N; /* CS_n=0, DC=1 */
+    spi0_tx_byte(d);
+    spi0_wait_idle();
+    SPI_CTRL(SPI0_BASE) = SPI_CTRL_CS_N | SPI_CTRL_AUX_DC | SPI_CTRL_AUX_RST_N;
+}
+
+static void lcd_set_window(uint8_t x0, uint8_t y0, uint8_t x1, uint8_t y1)
+{
+    /* ST7735S 0.96" IPS offset: col_off=1, row_off=26 */
+    lcd_cmd(0x2Au);
+    lcd_data(0x00u); lcd_data((uint8_t)(x0 + 1u));
+    lcd_data(0x00u); lcd_data((uint8_t)(x1 + 1u));
+    lcd_cmd(0x2Bu);
+    lcd_data(0x00u); lcd_data((uint8_t)(y0 + 26u));
+    lcd_data(0x00u); lcd_data((uint8_t)(y1 + 26u));
+    lcd_cmd(0x2Cu);
+    spi0_wait_idle();
+    SPI_CTRL(SPI0_BASE) = SPI_CTRL_AUX_DC | SPI_CTRL_AUX_RST_N; /* CS_n=0, DC=1 */
+}
+
+static void lcd_end_stream(void)
+{
+    spi0_wait_idle();
+    SPI_CTRL(SPI0_BASE) = SPI_CTRL_CS_N | SPI_CTRL_AUX_DC | SPI_CTRL_AUX_RST_N;
+}
+
+static void lcd_push_rgb565(uint16_t c)
+{
+    spi0_tx_byte((uint8_t)(c >> 8));
+    spi0_tx_byte((uint8_t)(c & 0xFFu));
+}
+
+static void lcd_init(void)
+{
+    /* SPI0 @ 12.5 MHz (clk_div = 1 @ 50 MHz), Mode 0 */
+    SPI_CLK_DIV(SPI0_BASE) = 1u;
+
+    /* Hardware reset pulse */
+    SPI_CTRL(SPI0_BASE) = SPI_CTRL_CS_N; /* RST_n=0 */
+    delay_cycles(1000000u);              /* 20 ms */
+    SPI_CTRL(SPI0_BASE) = SPI_CTRL_CS_N | SPI_CTRL_AUX_RST_N;
+    delay_cycles(6000000u);              /* 120 ms */
+
+    lcd_cmd(0x01u); delay_cycles(6000000u); /* SWRESET */
+    lcd_cmd(0x11u); delay_cycles(6000000u); /* SLPOUT */
+    lcd_cmd(0x21u);                         /* INVON (IPS) */
+    lcd_cmd(0x3Au); lcd_data(0x05u);        /* COLMOD = 16-bit RGB565 */
+    lcd_cmd(0x36u); lcd_data(0x78u);        /* MADCTL = Landscape BGR */
+    lcd_cmd(0x29u); delay_cycles(1000000u); /* DISPON */
+}
+
+/* Compact 5x7 Font for Uppercase A-Z, 0-9, and symbols */
+static const uint8_t g_font5x7[59][5] = {
+    {0x00,0x00,0x00,0x00,0x00}, /* ' ' (32) */
+    {0x00,0x00,0x5F,0x00,0x00}, /* '!' */
+    {0x00,0x07,0x00,0x07,0x00}, /* '"' */
+    {0x14,0x7F,0x14,0x7F,0x14}, /* '#' */
+    {0x24,0x2A,0x7F,0x2A,0x12}, /* '$' */
+    {0x23,0x13,0x08,0x64,0x62}, /* '%' */
+    {0x36,0x49,0x55,0x22,0x50}, /* '&' */
+    {0x00,0x05,0x03,0x00,0x00}, /* ''' */
+    {0x00,0x1C,0x22,0x41,0x00}, /* '(' */
+    {0x00,0x41,0x22,0x1C,0x00}, /* ')' */
+    {0x14,0x08,0x3E,0x08,0x14}, /* '*' */
+    {0x08,0x08,0x3E,0x08,0x08}, /* '+' */
+    {0x00,0x50,0x30,0x00,0x00}, /* ',' */
+    {0x08,0x08,0x08,0x08,0x08}, /* '-' */
+    {0x00,0x60,0x60,0x00,0x00}, /* '.' */
+    {0x20,0x10,0x08,0x04,0x02}, /* '/' */
+    {0x3E,0x51,0x49,0x45,0x3E}, /* '0' */
+    {0x00,0x42,0x7F,0x40,0x00}, /* '1' */
+    {0x42,0x61,0x51,0x49,0x46}, /* '2' */
+    {0x21,0x41,0x45,0x4B,0x31}, /* '3' */
+    {0x18,0x14,0x12,0x7F,0x10}, /* '4' */
+    {0x27,0x45,0x45,0x45,0x39}, /* '5' */
+    {0x3C,0x4A,0x49,0x49,0x30}, /* '6' */
+    {0x01,0x71,0x09,0x05,0x03}, /* '7' */
+    {0x36,0x49,0x49,0x49,0x36}, /* '8' */
+    {0x06,0x49,0x49,0x29,0x1E}, /* '9' */
+    {0x00,0x36,0x36,0x00,0x00}, /* ':' */
+    {0x00,0x56,0x36,0x00,0x00}, /* ';' */
+    {0x08,0x14,0x22,0x41,0x00}, /* '<' */
+    {0x14,0x14,0x14,0x14,0x14}, /* '=' */
+    {0x00,0x41,0x22,0x14,0x08}, /* '>' */
+    {0x02,0x01,0x51,0x09,0x06}, /* '?' */
+    {0x32,0x49,0x79,0x41,0x3E}, /* '@' */
+    {0x7E,0x11,0x11,0x11,0x7E}, /* 'A' */
+    {0x7F,0x49,0x49,0x49,0x36}, /* 'B' */
+    {0x3E,0x41,0x41,0x41,0x22}, /* 'C' */
+    {0x7F,0x41,0x41,0x22,0x1C}, /* 'D' */
+    {0x7F,0x49,0x49,0x49,0x41}, /* 'E' */
+    {0x7F,0x09,0x09,0x09,0x01}, /* 'F' */
+    {0x3E,0x41,0x49,0x49,0x7A}, /* 'G' */
+    {0x7F,0x08,0x08,0x08,0x7F}, /* 'H' */
+    {0x00,0x41,0x7F,0x41,0x00}, /* 'I' */
+    {0x20,0x40,0x41,0x3F,0x01}, /* 'J' */
+    {0x7F,0x08,0x14,0x22,0x41}, /* 'K' */
+    {0x7F,0x40,0x40,0x40,0x40}, /* 'L' */
+    {0x7F,0x02,0x0C,0x02,0x7F}, /* 'M' */
+    {0x7F,0x04,0x08,0x10,0x7F}, /* 'N' */
+    {0x3E,0x41,0x41,0x41,0x3E}, /* 'O' */
+    {0x7F,0x09,0x09,0x09,0x06}, /* 'P' */
+    {0x3E,0x41,0x51,0x21,0x5E}, /* 'Q' */
+    {0x7F,0x09,0x19,0x29,0x46}, /* 'R' */
+    {0x46,0x49,0x49,0x49,0x31}, /* 'S' */
+    {0x01,0x01,0x7F,0x01,0x01}, /* 'T' */
+    {0x3F,0x40,0x40,0x40,0x3F}, /* 'U' */
+    {0x1F,0x20,0x40,0x20,0x1F}, /* 'V' */
+    {0x3F,0x40,0x38,0x40,0x3F}, /* 'W' */
+    {0x63,0x14,0x08,0x14,0x63}, /* 'X' */
+    {0x07,0x08,0x70,0x08,0x07}, /* 'Y' */
+    {0x61,0x51,0x49,0x45,0x43}  /* 'Z' */
+};
+
+static const uint8_t *glyph_for(char ch)
+{
+    if (ch >= 'a' && ch <= 'z') ch = (char)(ch - 32);
+    if (ch >= 32 && ch <= 90) return g_font5x7[ch - 32];
+    return g_font5x7[0];
+}
+
+static void lcd_fill_rect(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint16_t color)
+{
+    uint32_t total = (uint32_t)w * (uint32_t)h;
+    uint32_t i;
+    lcd_set_window(x, y, (uint8_t)(x + w - 1u), (uint8_t)(y + h - 1u));
+    for (i = 0; i < total; i++) {
+        lcd_push_rgb565(color);
+    }
+    lcd_end_stream();
+}
+
+static void lcd_draw_char(uint8_t x, uint8_t y, char ch, uint16_t fg, uint16_t bg)
+{
+    const uint8_t *g = glyph_for(ch);
+    uint8_t r, c;
+    lcd_set_window(x, y, (uint8_t)(x + 5u), (uint8_t)(y + 7u));
+    for (r = 0; r < 8u; r++) {
+        for (c = 0; c < 6u; c++) {
+            uint16_t col = bg;
+            if (c < 5u && r < 7u && ((g[c] >> r) & 1u)) {
+                col = fg;
+            }
+            lcd_push_rgb565(col);
+        }
+    }
+    lcd_end_stream();
+}
+
+static void lcd_draw_str(uint8_t x, uint8_t y, const char *s, uint16_t fg, uint16_t bg)
+{
+    while (*s && x <= 154u) {
+        lcd_draw_char(x, y, *s++, fg, bg);
+        x = (uint8_t)(x + 6u);
+    }
+}
+
+static void fmt_hex(char *buf, uint32_t val, uint32_t digits)
+{
+    static const char hex[] = "0123456789ABCDEF";
+    uint32_t i;
+    for (i = 0; i < digits; i++) {
+        uint32_t shift = (digits - 1u - i) << 2;
+        buf[i] = hex[(val >> shift) & 0xFu];
+    }
+    buf[digits] = '\0';
+}
+
+static uint16_t rgb565_scale(uint8_t v, uint8_t ch)
+{
+    /* Amplify INT8 feature map [0..127] to bright RGB565 tint */
+    uint32_t s = ((uint32_t)v) << 2;
+    if (s > 255u) s = 255u;
+    uint16_t r5 = (uint16_t)(s >> 3);
+    uint16_t g6 = (uint16_t)(s >> 2);
+    uint16_t b5 = (uint16_t)(s >> 3);
+    if (ch == 0u) return (uint16_t)((r5 << 11) | (g6 << 5) | b5);       /* White ORIG */
+    if (ch == 1u) return (uint16_t)((0u << 11) | (g6 << 5) | (b5 >> 2));/* Green DX */
+    if (ch == 2u) return (uint16_t)((r5 << 11) | (g6 << 5) | 0u);       /* Gold  DY */
+    return               (uint16_t)((0u << 11) | (g6 << 5) | b5);       /* Cyan  EDG */
+}
+
+static void lcd_draw_map_64(uint8_t x0, uint8_t y0, uint8_t ch, uint8_t is_raw)
+{
+    uint8_t py, px;
+    lcd_set_window(x0, y0, (uint8_t)(x0 + 63u), (uint8_t)(y0 + 63u));
+    for (py = 0; py < 64u; py++) {
+        uint32_t sy = py >> 1;
+        for (px = 0; px < 64u; px++) {
+            uint32_t sx = px >> 1;
+            uint32_t idx = (sy << 5) + sx;
+            uint8_t val = is_raw ? g_img32[idx]
+                                 : (uint8_t)((g_conv_out[idx] >> (ch << 3)) & 0xFFu);
+            lcd_push_rgb565(rgb565_scale(val, is_raw ? 0u : ch));
+        }
+    }
+    lcd_end_stream();
+}
+
+static void lcd_draw_map_32(uint8_t x0, uint8_t y0, uint8_t ch)
+{
+    uint8_t y, x;
+    lcd_set_window(x0, y0, (uint8_t)(x0 + 31u), (uint8_t)(y0 + 31u));
+    for (y = 0; y < 32u; y++) {
+        for (x = 0; x < 32u; x++) {
+            uint8_t val = (uint8_t)((g_conv_out[(y << 5) + x] >> (ch << 3)) & 0xFFu);
+            lcd_push_rgb565(rgb565_scale(val, ch));
+        }
+    }
+    lcd_end_stream();
+}
+
+static void lcd_render_page(uint8_t page)
+{
+    const uint16_t C_BG   = 0x0842u; /* Deep navy */
+    const uint16_t C_HDRG = 0x03A6u; /* Green header */
+    const uint16_t C_HDRB = 0x11D1u; /* Blue header */
+    const uint16_t C_WHT  = 0xFFFFu;
+    const uint16_t C_CYN  = 0x07FFu;
+    const uint16_t C_YEL  = 0xFFE0u;
+    const uint16_t C_GRN  = 0x07E0u;
+    const uint16_t C_RED  = 0xF800u;
+    char hex8[10];
+    uint8_t all_ok = (g_pass_flags == 0x1Fu) ? 1u : 0u;
+
+    lcd_fill_rect(0, 0, 160, 80, C_BG);
+
+    if (page == 0u) {
+        lcd_fill_rect(0, 0, 160, 12, all_ok ? C_HDRG : C_RED);
+        lcd_draw_str(2, 2, all_ok ? "PICORV32 SOC PASS P1/4" : "PICORV32 SOC FAIL P1/4", C_WHT, all_ok ? C_HDRG : C_RED);
+        lcd_draw_str(2, 16, "CPU:RV32I OPEN-SRC 50M", C_CYN, C_BG);
+
+        lcd_draw_str(2, 27, "PIO CYC:", C_YEL, C_BG);
+        fmt_hex(hex8, g_pio_tot_cyc, 4); lcd_draw_str(52, 27, hex8, C_WHT, C_BG);
+        lcd_draw_str(82, 27, "DMA:", C_GRN, C_BG);
+        fmt_hex(hex8, g_dma_cyc, 4);     lcd_draw_str(108, 27, hex8, C_GRN, C_BG);
+
+        lcd_draw_str(2, 38, "CNN CYC:", C_CYN, C_BG);
+        fmt_hex(hex8, g_conv_acc_cyc, 4); lcd_draw_str(52, 38, hex8, C_WHT, C_BG);
+        lcd_draw_str(82, 38, "ACT:", C_YEL, C_BG);
+        fmt_hex(hex8, g_conv_act_cyc, 4); lcd_draw_str(108, 38, hex8, C_YEL, C_BG);
+
+        lcd_draw_str(2, 49, "IRQ0 CNT:", C_GRN, C_BG);
+        fmt_hex(hex8, g_accel_irq_cnt, 2); lcd_draw_str(58, 49, hex8, C_WHT, C_BG);
+        lcd_draw_str(82, 49, "RUN#", C_CYN, C_BG);
+        fmt_hex(hex8, g_run_count, 2);     lcd_draw_str(108, 49, hex8, C_WHT, C_BG);
+
+        lcd_draw_str(2, 60, "TESTS:TRAP PIO DMA SPI", C_GRN, C_BG);
+        lcd_draw_str(2, 71, "BTN0-3:PAGE  S2:RERUN", C_YEL, C_BG);
+    } else if (page == 1u) {
+        lcd_fill_rect(0, 0, 160, 12, all_ok ? C_HDRG : C_RED);
+        lcd_draw_str(2, 2, "GEMM 4X8X4 PIO+DMA P2/4", C_WHT, all_ok ? C_HDRG : C_RED);
+        for (uint8_t r = 0; r < 4u; r++) {
+            uint8_t y = (uint8_t)(16u + r * 11u);
+            char lbl[4] = { 'R', (char)('0' + r), ':', '\0' };
+            lcd_draw_str(2, y, lbl, C_CYN, C_BG);
+            fmt_hex(hex8, g_gemm_out_dma[r], 8);
+            lcd_draw_str(22, y, hex8, C_WHT, C_BG);
+            uint8_t ok = (g_gemm_out_dma[r] == g_gemm_exp[r] && g_gemm_out_pio[r] == g_gemm_exp[r]);
+            lcd_draw_str(80, y, ok ? "OK" : "ER", ok ? C_GRN : C_RED, C_BG);
+        }
+        lcd_draw_str(2, 61, "PIO:", C_YEL, C_BG);
+        fmt_hex(hex8, g_pio_acc_cyc, 4); lcd_draw_str(26, 61, hex8, C_WHT, C_BG);
+        lcd_draw_str(62, 61, "DMA:", C_GRN, C_BG);
+        fmt_hex(hex8, g_dma_acc_cyc, 4); lcd_draw_str(86, 61, hex8, C_GRN, C_BG);
+        lcd_draw_str(2, 71, "STG2 PIO + STG3 DMA OK", C_CYN, C_BG);
+    } else if (page == 2u) {
+        lcd_fill_rect(0, 0, 160, 12, C_HDRB);
+        lcd_draw_str(2, 2, "P3/4 DMA CNN: IN -> EDG", C_WHT, C_HDRB);
+        lcd_draw_map_64(10, 14, 0, 1); /* Left: 64x64 Input '8' */
+        lcd_draw_map_64(86, 14, 3, 0); /* Right: 64x64 Laplacian Edge */
+    } else {
+        lcd_fill_rect(0, 0, 160, 12, C_HDRB);
+        lcd_draw_str(2, 2, "P4/4 4-CH DMA MAPS", C_WHT, C_HDRB);
+        lcd_draw_str(6,   16, "ORIG", C_WHT, C_BG);
+        lcd_draw_str(46,  16, "DX",   C_GRN, C_BG);
+        lcd_draw_str(86,  16, "DY",   C_YEL, C_BG);
+        lcd_draw_str(124, 16, "EDG",  C_CYN, C_BG);
+        lcd_draw_map_32(4,   28, 0);
+        lcd_draw_map_32(44,  28, 1);
+        lcd_draw_map_32(84,  28, 2);
+        lcd_draw_map_32(124, 28, 3);
+        lcd_draw_str(2, 68, "ALL 4 COLS 1 PASS DMA", C_CYN, C_BG);
+    }
+}
+#endif
+
+/* --------------------------------------------------------------------------
+ * Run Full Suite (Trap + Stage 2 PIO/IRQ + Stage 3 DMA + SPI + 32x32 Conv2D)
+ * -------------------------------------------------------------------------- */
+static void run_all_workloads(void)
+{
+    uint32_t flags = 0;
+    if (test_default_slave_trap()) flags |= (1u << 0);
+    if (run_gemm_pio_irq())        flags |= (1u << 1);
+    if (run_gemm_dma() && run_multitile_dma()) flags |= (1u << 2);
+    if (test_spi_peripherals())    flags |= (1u << 3);
+    if (run_conv32_dma())          flags |= (1u << 4);
+    g_pass_flags = flags;
+    g_run_count++;
+}
+
+int main(void)
+{
+    generate_digit8_image();
+    run_all_workloads();
+
+#ifdef SIM_MODE
+    /* Write detailed pass signature + metrics for ModelSim tb_soc_full.sv */
+    if (g_pass_flags == 0x1Fu && g_dma_cyc < g_pio_tot_cyc) {
+        GPIO_LED     = 0x030Du; /* ready=1, done=1, PASS=1, CONV=1, LCD_RDY=1 */
+        GPIO_SCRATCH = 0xCAFE0001u;
+    } else {
+        GPIO_LED     = 0x0002u; /* FAIL LED */
+        GPIO_SCRATCH = 0xBAD00000u | g_pass_flags;
+    }
+    while (1) {}
+#else
+    uint8_t cur_page = 0u;
+    uint32_t prev_btn = 0u;
+    uint32_t last_hb  = SYS_TIMER;
+    uint8_t hb_bit    = 0u;
+
+    lcd_init();
+    lcd_render_page(cur_page);
+
+    while (1) {
+        uint32_t btn = GPIO_BTN;
+        uint32_t rising = btn & ~prev_btn;
+        prev_btn = btn;
+
+        uint8_t redraw = 0u;
+        if (rising & (1u << 0)) { cur_page = 0u; redraw = 1u; }
+        else if (rising & (1u << 1)) { cur_page = 1u; redraw = 1u; }
+        else if (rising & (1u << 2)) { cur_page = 2u; redraw = 1u; }
+        else if (rising & (1u << 3)) { cur_page = 3u; redraw = 1u; }
+        else if (rising & (1u << 8)) {
+            /* Dock S2: Live re-run all Stage 2 + Stage 3 workloads! */
+            run_all_workloads();
+            redraw = 1u;
+        }
+
+        if (redraw) {
+            lcd_render_page(cur_page);
+        }
+
+        if ((uint32_t)(SYS_TIMER - last_hb) >= 16666667u) {
+            last_hb = SYS_TIMER;
+            hb_bit ^= 1u;
+        }
+
+        uint32_t all_ok = (g_pass_flags == 0x1Fu) ? 1u : 0u;
+        uint32_t leds = (all_ok ? 0x01u : 0x02u)
+                      | (1u << 2) /* CONV_DONE */
+                      | (1u << 3) /* LCD_RDY */
+                      | (((uint32_t)cur_page & 0x3u) << 4)
+                      | ((g_run_count & 0x1u) << 6)
+                      | ((uint32_t)hb_bit << 7)
+                      | (1u << 8) /* Dock READY */
+                      | (all_ok << 9); /* Dock DONE */
+        GPIO_LED = leds;
+    }
+#endif
+}
