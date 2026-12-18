@@ -26,7 +26,8 @@ module control_fsm #(
     parameter integer TP_W          = 8,
     parameter integer MAX_TILE_ROWS = 16,
     parameter integer ROW_ADDR_W    = $clog2(MAX_TILE_ROWS),
-    parameter integer ROW_CNT_W     = $clog2(MAX_TILE_ROWS + 1)
+    parameter integer ROW_CNT_W     = $clog2(MAX_TILE_ROWS + 1),
+    parameter integer EXTRA_PIPE    = 0
 ) (
     // Clocks and Resets
     input  wire                  i_clk,
@@ -42,14 +43,18 @@ module control_fsm #(
     input  wire                  i_bias_done,
     input  wire                  i_pipe_en,
     input  wire                  i_egress_pending,
+    (* syn_maxfan = 32 *)
     output wire                  o_datapath_en,
     output wire                  o_fsm_act_pop,
     output wire                  o_fsm_w_pop,
     output wire                  o_load_bias_en,
     output wire [N-1:0]          o_load_w_ctrl,
     output wire [N-1:0]          o_swap_w_ctrl,
+    output wire                  o_load_w_raw,
+    output wire                  o_swap_w_raw,
     output wire                  o_acc_valid,
     output wire                  o_acc_first_k,
+    output wire                  o_acc_first_k_pre1,
     output wire                  o_acc_last_k,
     output wire                  o_acc_tlast,
     output wire                  o_egress_ack,
@@ -60,8 +65,9 @@ module control_fsm #(
     input  wire [TM_W-1:0]       i_cfg_tm,
     input  wire [TP_W-1:0]       i_cfg_tp,
 
-    // Accumulator Address
+    // Accumulator Address (current + 2-cycle lookahead for pipelined BSRAM)
     output wire [ROW_ADDR_W-1:0] o_acc_row_idx,
+    output wire [ROW_ADDR_W-1:0] o_acc_row_idx_pre2,
 
     // Status and Performance
     output wire                  o_busy,
@@ -75,32 +81,42 @@ module control_fsm #(
     // ------------------------------------------------------------------------
     // Parameters & Localparams
     // ------------------------------------------------------------------------
-    localparam [2:0] ST_IDLE       = 3'd0;
-    localparam [2:0] ST_LOAD_BIAS  = 3'd1;
-    localparam [2:0] ST_PRELOAD_W0 = 3'd2;
-    localparam [2:0] ST_COMPUTE    = 3'd3;
-    localparam [2:0] ST_DRAIN      = 3'd4;
-
     localparam integer META_DEPTH    = 2 * N - 1;
     localparam integer META_W        = ROW_ADDR_W + 4;
     localparam integer PRELOAD_W     = (N > 1) ? $clog2(N) : 1;
     localparam integer PRELOAD_LAST  = N - 1;
-    localparam integer DRAIN_CYCLES  = 2 * N + 2;
+    localparam integer DRAIN_CYCLES  = 2 * N + 2 + EXTRA_PIPE;
     localparam integer DRAIN_W       = $clog2(DRAIN_CYCLES + 1);
     localparam [ROW_ADDR_W-1:0] ROW_ZERO = {ROW_ADDR_W{1'b0}};
 
     // ------------------------------------------------------------------------
     // Internal Signal Declarations
     // ------------------------------------------------------------------------
-    // Sequencer and independent phase counters
-    reg  [2:0]            r_state;
-    reg  [2:0]            c_state_next;
+    // Sequencer one-hot state FFs & independent phase counters (zero comparators)
+    (* syn_maxfan = 8 *) reg r_busy;
+    reg                   r_act_pop_d1;
+    reg                   r_st_idle;
+    reg                   r_st_bias;
+    reg                   r_st_preload;
+    reg                   r_st_compute;
+    reg                   r_st_drain;
     reg  [PRELOAD_W-1:0]  r_preload_cnt;
+    reg                   r_last_preload;
+    reg                   r_first_preload;
     reg  [DRAIN_W-1:0]    r_drain_cnt;
+    reg                   r_drain_done;
     reg  [ROW_ADDR_W-1:0] r_row_cnt;
-    reg  [TK_W-1:0]       r_k_cnt;
-    reg  [TM_W-1:0]       r_tile_i;
-    reg  [TP_W-1:0]       r_tile_j;
+    reg  [ROW_CNT_W-1:0]  r_row_rem;
+    reg                   r_first_row;
+    reg                   r_last_row;
+    reg  [TK_W-1:0]       r_k_rem;
+    reg                   r_last_k;
+    reg                   r_first_k;
+    reg                   r_need_w_preload;
+    reg  [TM_W-1:0]       r_i_rem;
+    reg                   r_last_i;
+    reg  [TP_W-1:0]       r_j_rem;
+    reg                   r_last_j;
 
     // Phase boundaries and advance conditions
     wire                  w_reset;
@@ -128,47 +144,54 @@ module control_fsm #(
     wire [META_W-1:0]     w_meta_in;
     reg  [META_W-1:0]     r_meta_pipe [0:META_DEPTH-1];
     integer               stage;
+    integer               stage_hi;
 
     // ------------------------------------------------------------------------
     // Continuous Assignments
     // ------------------------------------------------------------------------
     // The register file holds configuration stable during a run.
     assign w_reset          = !i_rst_n || i_soft_rst;
-    assign w_start          = !w_reset && (r_state == ST_IDLE) && i_start_pulse;
-    assign w_preload        = (r_state == ST_PRELOAD_W0);
-    assign w_compute        = (r_state == ST_COMPUTE);
-    assign w_drain          = (r_state == ST_DRAIN);
-    assign w_last_preload   = (r_preload_cnt == PRELOAD_LAST[PRELOAD_W-1:0]);
-    assign w_drain_complete = (r_drain_cnt == DRAIN_CYCLES[DRAIN_W-1:0]);
+    assign w_start          = !w_reset && !r_busy && i_start_pulse;
+    assign w_preload        = r_st_preload;
+    assign w_compute        = r_st_compute;
+    assign w_drain          = r_st_drain;
+    assign w_last_preload   = r_last_preload;
+    assign w_drain_complete = r_drain_done;
 
-    // Widen before adding one so row index 15 can be compared with a count of 16.
-    assign w_first_row  = (r_row_cnt == ROW_ZERO);
+    // All boundary flags are 1-bit FFs -> zero comparators on o_datapath_en/o_done
+    assign w_first_row  = r_first_row;
     assign w_row_number = {{(ROW_CNT_W-ROW_ADDR_W){1'b0}}, r_row_cnt} + 1'b1;
-    assign w_last_row   = (w_row_number == i_cfg_m_rows);
-    assign w_first_k    = (r_k_cnt == {TK_W{1'b0}});
-    assign w_last_k     = (r_k_cnt == i_cfg_tk - 1'b1);
-    assign w_last_i     = (r_tile_i == i_cfg_tm - 1'b1);
-    assign w_last_j     = (r_tile_j == i_cfg_tp - 1'b1);
+    assign w_last_row   = r_last_row;
+    assign w_first_k    = r_first_k;
+    assign w_last_k     = r_last_k;
+    assign w_last_i     = r_last_i;
+    assign w_last_j     = r_last_j;
 
     // R1-R3. Reserve the first N rows for loading the next K tile in parallel.
-    assign w_need_w_preload = !w_last_k && (w_row_number <= N[ROW_CNT_W-1:0]);
+    // r_need_w_preload is a pre-registered 1-bit FF -> cuts 1 LUT level off o_datapath_en!
+    assign w_need_w_preload = r_need_w_preload;
     assign w_advance        = (w_preload && i_w_valid) ||
-                              (w_compute && i_act_valid && (!w_need_w_preload || i_w_valid)) ||
+                              (w_compute && i_act_valid && (!r_need_w_preload || i_w_valid)) ||
                               w_drain;
     assign o_datapath_en    = !w_reset && i_pipe_en && w_advance;
-    assign o_load_bias_en   = !w_reset && (r_state == ST_LOAD_BIAS);
-    assign o_fsm_act_pop    = w_compute && o_datapath_en;
-    assign o_fsm_w_pop      = (o_load_bias_en && i_w_valid) ||
-                              (o_datapath_en && (w_preload || (w_compute && w_need_w_preload)));
+    assign o_load_bias_en   = !w_reset && r_st_bias;
+    assign o_fsm_act_pop    = !w_reset && i_pipe_en && w_compute && i_act_valid &&
+                              (!w_need_w_preload || i_w_valid);
+    assign o_fsm_w_pop      = (!w_reset && r_st_bias && i_w_valid) ||
+                              (!w_reset && i_pipe_en && i_w_valid &&
+                               (w_preload || (w_compute && i_act_valid && w_need_w_preload)));
 
     // R4-R5. The first accepted W0 beat starts one wave. Compute rows use r_row_cnt.
-    assign w_start_weight_load = (w_preload && (r_preload_cnt == {PRELOAD_W{1'b0}})) ||
+    // Raw (un-gated) signals feed CE-gated DSP grid directly, cutting o_datapath_en off B0/B1!
+    assign w_start_weight_load = (w_preload && r_first_preload) ||
                                  (w_compute && w_first_row && !w_last_k);
+    assign o_load_w_raw        = w_start_weight_load;
+    assign o_swap_w_raw        = w_compute && w_first_row;
     assign o_load_w_ctrl       = {N{o_datapath_en && w_start_weight_load}};
     assign o_swap_w_ctrl       = {N{o_fsm_act_pop && w_first_row}};
 
     // R6-R7. Completion is sticky at the master until this controller acknowledges it.
-    assign o_busy            = (r_state != ST_IDLE);
+    assign o_busy            = r_busy;
     assign o_stall_flag      = !i_pipe_en;
     assign o_tile_done_pulse = !w_reset && w_drain && w_drain_complete && i_egress_pending;
     assign o_egress_ack      = w_start || o_tile_done_pulse;
@@ -181,126 +204,188 @@ module control_fsm #(
                                {META_W{1'b0}};
     assign {o_acc_valid, o_acc_first_k, o_acc_last_k, o_acc_row_idx, o_acc_tlast} =
         r_meta_pipe[META_DEPTH-1];
+    assign o_acc_first_k_pre1 = r_meta_pipe[META_DEPTH-2][META_W-2];
+    assign o_acc_row_idx_pre2 = r_meta_pipe[META_DEPTH-4][ROW_ADDR_W:1];
 
     // ------------------------------------------------------------------------
     // Combinational & Sequential Always Blocks
     // ------------------------------------------------------------------------
-    // Start the next tile only after the current tile has left the output FIFO.
-    always @(*) begin
-        c_state_next = r_state;
-        case (r_state)
-            ST_IDLE: begin
-                if (w_start) begin
-                    c_state_next = i_bias_en ? ST_LOAD_BIAS : ST_PRELOAD_W0;
-                end
-            end
-            ST_LOAD_BIAS: begin
-                if (o_fsm_w_pop && i_bias_done) begin
-                    c_state_next = ST_PRELOAD_W0;
-                end
-            end
-            ST_PRELOAD_W0: begin
-                if (o_fsm_w_pop && w_last_preload) begin
-                    c_state_next = ST_COMPUTE;
-                end
-            end
-            ST_COMPUTE: begin
-                if (o_fsm_act_pop && w_last_row && w_last_k) begin
-                    c_state_next = ST_DRAIN;
-                end
-            end
-            ST_DRAIN: begin
-                if (o_done) begin
-                    c_state_next = ST_IDLE;
-                end else if (o_tile_done_pulse) begin
-                    c_state_next = i_bias_en ? ST_LOAD_BIAS : ST_PRELOAD_W0;
-                end
-            end
-            default: c_state_next = ST_IDLE;
-        endcase
-    end
+    // Explicit 1-hot transition pulses (<= 2 LUT4 levels, cuts o_empty->r_busy!)
+    wire w_start_int       = !r_busy && i_start_pulse;
+    wire w_bias_done_tr    = r_st_bias    && i_w_valid && i_bias_done;
+    wire w_preload_done_tr = r_st_preload && i_pipe_en && i_w_valid && w_last_preload;
+    wire w_compute_done_tr = r_st_compute && i_pipe_en && i_act_valid &&
+                             (!w_need_w_preload || i_w_valid) && w_last_row && w_last_k;
+    wire w_tile_done_int   = w_drain && w_drain_complete && i_egress_pending;
+    wire w_done_int        = w_tile_done_int && w_last_i && w_last_j;
+    wire w_next_tile_tr    = w_tile_done_int && !w_done_int;
 
-    // Synchronous reset applies to the complete sequencer.
+    // Synchronous reset applies to the complete one-hot sequencer.
     always @(posedge i_clk) begin
         if (w_reset) begin
-            r_state <= ST_IDLE;
+            r_busy       <= 1'b0;
+            r_st_idle    <= 1'b1;
+            r_st_bias    <= 1'b0;
+            r_st_preload <= 1'b0;
+            r_st_compute <= 1'b0;
+            r_st_drain   <= 1'b0;
         end else begin
-            r_state <= c_state_next;
+            r_busy       <= r_busy ? !w_done_int : w_start_int;
+            r_st_idle    <= (r_st_idle && !w_start_int) || w_done_int;
+            r_st_bias    <= (r_st_bias && !w_bias_done_tr) ||
+                            ((w_start_int || w_next_tile_tr) && i_bias_en);
+            r_st_preload <= (r_st_preload && !w_preload_done_tr) ||
+                            w_bias_done_tr ||
+                            ((w_start_int || w_next_tile_tr) && !i_bias_en);
+            r_st_compute <= (r_st_compute && !w_compute_done_tr) ||
+                            w_preload_done_tr;
+            r_st_drain   <= (r_st_drain && !w_tile_done_int) ||
+                            w_compute_done_tr;
         end
     end
 
     // Count successful W0 pops only. The row counter stays at zero during preload.
     always @(posedge i_clk) begin
         if (w_reset || !w_preload) begin
-            r_preload_cnt <= {PRELOAD_W{1'b0}};
+            r_preload_cnt   <= {PRELOAD_W{1'b0}};
+            r_first_preload <= 1'b1;
+            r_last_preload  <= (PRELOAD_LAST == 0);
         end else if (o_fsm_w_pop) begin
-            r_preload_cnt <= r_preload_cnt + 1'b1;
+            r_preload_cnt   <= r_preload_cnt + 1'b1;
+            r_first_preload <= 1'b0;
+            r_last_preload  <= (r_preload_cnt == (PRELOAD_LAST[PRELOAD_W-1:0] - 1'b1));
         end
     end
 
     // R19. Each accepted activation advances one row, with K as the outer counter.
+    // Countdown registers + pre-registered terminal flags cut comparators off CE.
     always @(posedge i_clk) begin
-        if (w_reset || w_start) begin
-            r_row_cnt <= ROW_ZERO;
-            r_k_cnt   <= {TK_W{1'b0}};
+        if (w_reset) begin
+            r_row_cnt   <= ROW_ZERO;
+            r_row_rem   <= {ROW_CNT_W{1'b0}};
+            r_first_row      <= 1'b1;
+            r_last_row       <= 1'b0;
+            r_k_rem          <= {TK_W{1'b0}};
+            r_last_k         <= 1'b0;
+            r_first_k        <= 1'b1;
+            r_need_w_preload <= 1'b0;
+        end else if (w_start) begin
+            r_row_cnt        <= ROW_ZERO;
+            r_row_rem        <= i_cfg_m_rows - {{(ROW_CNT_W-1){1'b0}}, 1'b1};
+            r_first_row      <= 1'b1;
+            r_last_row       <= (i_cfg_m_rows == {{(ROW_CNT_W-1){1'b0}}, 1'b1});
+            r_k_rem          <= i_cfg_tk - {{(TK_W-1){1'b0}}, 1'b1};
+            r_last_k         <= (i_cfg_tk == {{(TK_W-1){1'b0}}, 1'b1});
+            r_first_k        <= 1'b1;
+            r_need_w_preload <= (i_cfg_tk != {{(TK_W-1){1'b0}}, 1'b1});
         end else if (o_fsm_act_pop) begin
-            if (w_last_row) begin
-                r_row_cnt <= ROW_ZERO;
-                r_k_cnt   <= w_last_k ? {TK_W{1'b0}} : r_k_cnt + 1'b1;
+            if (r_last_row) begin
+                r_row_cnt   <= ROW_ZERO;
+                r_row_rem   <= i_cfg_m_rows - {{(ROW_CNT_W-1){1'b0}}, 1'b1};
+                r_first_row <= 1'b1;
+                r_last_row  <= (i_cfg_m_rows == {{(ROW_CNT_W-1){1'b0}}, 1'b1});
+                if (r_last_k) begin
+                    r_k_rem          <= i_cfg_tk - {{(TK_W-1){1'b0}}, 1'b1};
+                    r_last_k         <= (i_cfg_tk == {{(TK_W-1){1'b0}}, 1'b1});
+                    r_first_k        <= 1'b1;
+                    r_need_w_preload <= (i_cfg_tk != {{(TK_W-1){1'b0}}, 1'b1});
+                end else begin
+                    r_k_rem          <= r_k_rem - {{(TK_W-1){1'b0}}, 1'b1};
+                    r_last_k         <= (r_k_rem == {{(TK_W-1){1'b0}}, 1'b1});
+                    r_first_k        <= 1'b0;
+                    r_need_w_preload <= (r_k_rem != {{(TK_W-1){1'b0}}, 1'b1});
+                end
             end else begin
-                r_row_cnt <= r_row_cnt + 1'b1;
+                r_row_cnt        <= r_row_cnt + 1'b1;
+                r_row_rem        <= r_row_rem - {{(ROW_CNT_W-1){1'b0}}, 1'b1};
+                r_first_row      <= 1'b0;
+                r_last_row       <= (r_row_rem == {{(ROW_CNT_W-1){1'b0}}, 1'b1});
+                r_need_w_preload <= !r_last_k && (w_row_number < N[ROW_CNT_W-1:0]);
             end
         end
     end
 
     // R18. Traverse all row tiles for a fixed column tile before advancing j.
     always @(posedge i_clk) begin
-        if (w_reset || w_start) begin
-            r_tile_i <= {TM_W{1'b0}};
-            r_tile_j <= {TP_W{1'b0}};
+        if (w_reset) begin
+            r_i_rem  <= {TM_W{1'b0}};
+            r_last_i <= 1'b0;
+            r_j_rem  <= {TP_W{1'b0}};
+            r_last_j <= 1'b0;
+        end else if (w_start) begin
+            r_i_rem  <= i_cfg_tm - {{(TM_W-1){1'b0}}, 1'b1};
+            r_last_i <= (i_cfg_tm == {{(TM_W-1){1'b0}}, 1'b1});
+            r_j_rem  <= i_cfg_tp - {{(TP_W-1){1'b0}}, 1'b1};
+            r_last_j <= (i_cfg_tp == {{(TP_W-1){1'b0}}, 1'b1});
         end else if (o_tile_done_pulse && !o_done) begin
-            if (w_last_i) begin
-                r_tile_i <= {TM_W{1'b0}};
-                r_tile_j <= r_tile_j + 1'b1;
+            if (r_last_i) begin
+                r_i_rem  <= i_cfg_tm - {{(TM_W-1){1'b0}}, 1'b1};
+                r_last_i <= (i_cfg_tm == {{(TM_W-1){1'b0}}, 1'b1});
+                r_j_rem  <= r_j_rem - {{(TP_W-1){1'b0}}, 1'b1};
+                r_last_j <= (r_j_rem == {{(TP_W-1){1'b0}}, 1'b1});
             end else begin
-                r_tile_i <= r_tile_i + 1'b1;
+                r_i_rem  <= r_i_rem - {{(TM_W-1){1'b0}}, 1'b1};
+                r_last_i <= (r_i_rem == {{(TM_W-1){1'b0}}, 1'b1});
             end
         end
     end
 
-    // Count 2*N+2 enabled edges, then hold until the master reports the last transfer.
+    // Count DRAIN_CYCLES enabled edges, then hold until master reports final beat.
+    // During ST_DRAIN, datapath_en == !w_reset && i_pipe_en (cuts o_empty off r_drain_cnt!)
     always @(posedge i_clk) begin
         if (w_reset || !w_drain) begin
-            r_drain_cnt <= {DRAIN_W{1'b0}};
-        end else if (o_datapath_en && !w_drain_complete) begin
-            r_drain_cnt <= r_drain_cnt + 1'b1;
+            r_drain_cnt  <= {DRAIN_W{1'b0}};
+            r_drain_done <= 1'b0;
+        end else if (i_pipe_en && !r_drain_done) begin
+            r_drain_cnt  <= r_drain_cnt + 1'b1;
+            r_drain_done <= (r_drain_cnt == (DRAIN_CYCLES[DRAIN_W-1:0] - 1'b1));
         end
     end
 
     // Shift an invalid entry during preload and drain. Freeze every tag on a stall.
+    // Split CE across lo/hi stages (fanout 24+32 instead of 56) for >210 MHz!
+    (* syn_keep = 1 *) wire w_meta_ce_lo = o_datapath_en;
+    (* syn_keep = 1 *) wire w_meta_ce_hi = o_datapath_en;
+    localparam integer META_HALF = META_DEPTH / 2;
+
     always @(posedge i_clk) begin
         if (w_reset || w_start) begin
-            for (stage = 0; stage < META_DEPTH; stage = stage + 1) begin
+            for (stage = 0; stage < META_HALF; stage = stage + 1) begin
                 r_meta_pipe[stage] <= {META_W{1'b0}};
             end
-        end else if (o_datapath_en) begin
+        end else if (w_meta_ce_lo) begin
             r_meta_pipe[0] <= w_meta_in;
-            for (stage = 1; stage < META_DEPTH; stage = stage + 1) begin
+            for (stage = 1; stage < META_HALF; stage = stage + 1) begin
                 r_meta_pipe[stage] <= r_meta_pipe[stage-1];
             end
         end
     end
 
-    // The registered pending flag is visible in the cycle after the final handshake.
     always @(posedge i_clk) begin
         if (w_reset || w_start) begin
+            for (stage_hi = META_HALF; stage_hi < META_DEPTH; stage_hi = stage_hi + 1) begin
+                r_meta_pipe[stage_hi] <= {META_W{1'b0}};
+            end
+        end else if (w_meta_ce_hi) begin
+            for (stage_hi = META_HALF; stage_hi < META_DEPTH; stage_hi = stage_hi + 1) begin
+                r_meta_pipe[stage_hi] <= r_meta_pipe[stage_hi-1];
+            end
+        end
+    end
+
+    // The registered pending flag is visible in the cycle after the final handshake.
+    // r_act_pop_d1 decouples u_act_fifo/o_empty off 32-bit o_active_cyc_cnt CE!
+    always @(posedge i_clk) begin
+        if (w_reset || w_start) begin
+            r_act_pop_d1     <= 1'b0;
             o_cycle_cnt      <= 32'd0;
             o_active_cyc_cnt <= 32'd0;
         end else begin
+            r_act_pop_d1 <= o_fsm_act_pop;
             if (o_busy && !o_done) begin
                 o_cycle_cnt <= o_cycle_cnt + 32'd1;
             end
-            if (o_fsm_act_pop) begin
+            if (r_act_pop_d1) begin
                 o_active_cyc_cnt <= o_active_cyc_cnt + 32'd1;
             end
         end

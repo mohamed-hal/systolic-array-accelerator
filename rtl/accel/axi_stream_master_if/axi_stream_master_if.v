@@ -37,6 +37,7 @@ module axi_stream_master_if #(
     input  wire                i_egress_ack,
     output wire                o_m_axis_tvalid,
     output wire                o_m_axis_tlast,
+    (* syn_maxfan = 16 *)
     output reg                 o_pipe_en,
     output reg                 o_egress_pending,
 
@@ -52,18 +53,19 @@ module axi_stream_master_if #(
     // ------------------------------------------------------------------------
     localparam integer PTR_W  = $clog2(EGRESS_FIFO_D);
     localparam integer OCC_W  = $clog2(EGRESS_FIFO_D + 1);
-    localparam integer BEAT_W = (N * DATA_W) + 1;
     localparam [PTR_W-1:0] PTR_ONE = {{(PTR_W-1){1'b0}}, 1'b1};
     localparam [OCC_W-1:0] OCC_ONE = {{(OCC_W-1){1'b0}}, 1'b1};
 
     // ------------------------------------------------------------------------
     // Internal Signal Declarations
     // ------------------------------------------------------------------------
-    // Storage & Pointers
-    reg  [BEAT_W-1:0] r_fifo_mem [0:EGRESS_FIFO_D-1];
-    reg  [PTR_W-1:0]  r_wr_ptr;
-    reg  [PTR_W-1:0]  r_rd_ptr;
-    reg  [OCC_W-1:0]  r_occ;
+    // Storage & Pointers (dedicated r_fifo_tlast avoids routing through 32b RAMREG)
+    reg  [N*DATA_W-1:0] r_fifo_mem   [0:EGRESS_FIFO_D-1];
+    reg                 r_fifo_tlast [0:EGRESS_FIFO_D-1];
+    reg  [PTR_W-1:0]    r_wr_ptr;
+    reg  [PTR_W-1:0]    r_rd_ptr;
+    reg  [OCC_W-1:0]    r_occ;
+    reg                 r_tvalid;
 
     // Soft-Reset Deferral State
     reg               r_soft_rst_pend;
@@ -77,7 +79,8 @@ module axi_stream_master_if #(
     wire [PTR_W-1:0]  w_wr_ptr_next;
     wire [PTR_W-1:0]  w_rd_ptr_next;
     wire [OCC_W-1:0]  w_occ_next;
-    wire [BEAT_W-1:0] w_fifo_head;
+    wire [N*DATA_W-1:0] w_fifo_head_data;
+    wire                w_fifo_head_tlast;
 
     // ------------------------------------------------------------------------
     // Continuous Assignments
@@ -108,18 +111,20 @@ module axi_stream_master_if #(
                         (!w_fifo_we && w_fifo_pop) ? (r_occ - OCC_ONE) :
                                                      r_occ;
 
-    assign w_fifo_head     = r_fifo_mem[r_rd_ptr];
-    assign o_m_axis_tvalid = (r_occ != {OCC_W{1'b0}});
-    assign o_m_axis_tlast  = o_m_axis_tvalid ? w_fifo_head[BEAT_W-1]   : 1'b0;
-    assign o_m_axis_tdata  = o_m_axis_tvalid ? w_fifo_head[N*DATA_W-1:0] : {(N*DATA_W){1'b0}};
+    assign w_fifo_head_data  = r_fifo_mem[r_rd_ptr];
+    assign w_fifo_head_tlast = r_fifo_tlast[r_rd_ptr];
+    assign o_m_axis_tvalid   = r_tvalid;
+    assign o_m_axis_tlast    = r_tvalid ? w_fifo_head_tlast : 1'b0;
+    assign o_m_axis_tdata    = r_tvalid ? w_fifo_head_data  : {(N*DATA_W){1'b0}};
 
     // ------------------------------------------------------------------------
     // Sequential Always Blocks
     // ------------------------------------------------------------------------
-    // Non-reset data storage write (o_m_axis_tvalid guards empty readout)
+    // Non-reset data storage write (w_fifo_we already checks !w_soft_rst_active)
     always @(posedge i_clk) begin
-        if (w_fifo_we && i_rst_n && !w_soft_rst_exec) begin
-            r_fifo_mem[r_wr_ptr] <= {i_ppu_tlast_in, i_ppu_data_in};
+        if (w_fifo_we) begin
+            r_fifo_mem[r_wr_ptr]   <= i_ppu_data_in;
+            r_fifo_tlast[r_wr_ptr] <= i_ppu_tlast_in;
         end
     end
 
@@ -130,6 +135,7 @@ module axi_stream_master_if #(
             r_wr_ptr         <= {PTR_W{1'b0}};
             r_rd_ptr         <= {PTR_W{1'b0}};
             r_occ            <= {OCC_W{1'b0}};
+            r_tvalid         <= 1'b0;
             o_pipe_en        <= 1'b1;
             o_egress_pending <= 1'b0;
             r_soft_rst_pend  <= 1'b0;
@@ -137,6 +143,7 @@ module axi_stream_master_if #(
             r_wr_ptr         <= {PTR_W{1'b0}};
             r_rd_ptr         <= {PTR_W{1'b0}};
             r_occ            <= {OCC_W{1'b0}};
+            r_tvalid         <= 1'b0;
             o_pipe_en        <= 1'b1;
             o_egress_pending <= 1'b0;
             r_soft_rst_pend  <= 1'b0;
@@ -155,6 +162,7 @@ module axi_stream_master_if #(
             end
 
             r_occ     <= w_occ_next;
+            r_tvalid  <= (w_occ_next != {OCC_W{1'b0}});
             o_pipe_en <= (w_occ_next <= OCC_ONE);
 
             // Set sticky egress_pending on final-beat handshake; clear only on ack (R7).

@@ -85,6 +85,9 @@ module soc_bram_axil #(
     reg        r_bvalid;
     reg [1:0]  r_bresp;
 
+    reg        r_rd_s1;
+    reg [1:0]  r_rresp_s1;
+    reg        r_rd_oob_s1;
     reg        r_rvalid;
     reg [1:0]  r_rresp;
     reg        r_rd_oob;
@@ -106,20 +109,28 @@ module soc_bram_axil #(
     reg [7:0]   r_a_q1;
     reg [7:0]   r_a_q2;
     reg [7:0]   r_a_q3;
+    reg [7:0]   r_a_q0_d;
+    reg [7:0]   r_a_q1_d;
+    reg [7:0]   r_a_q2_d;
+    reg [7:0]   r_a_q3_d;
 
     reg [7:0]   r_b_q0;
     reg [7:0]   r_b_q1;
     reg [7:0]   r_b_q2;
     reg [7:0]   r_b_q3;
+    reg [7:0]   r_b_q0_d;
+    reg [7:0]   r_b_q1_d;
+    reg [7:0]   r_b_q2_d;
+    reg [7:0]   r_b_q3_d;
 
-    // Stall AR if a write is committing on the exact same cycle (single Port A addr)
+    // Stall AR if a write is committing or a pipelined read is in flight
     assign o_s_axil_awready = ~r_aw_seen & ~r_bvalid;
     assign o_s_axil_wready  = ~r_w_seen  & ~r_bvalid;
     assign w_aw_hs          = i_s_axil_awvalid & o_s_axil_awready;
     assign w_w_hs           = i_s_axil_wvalid  & o_s_axil_wready;
     assign w_wr_commit      = (r_aw_seen | w_aw_hs) & (r_w_seen | w_w_hs);
 
-    assign o_s_axil_arready = ~r_rvalid & ~w_wr_commit;
+    assign o_s_axil_arready = ~r_rd_s1 & ~r_rvalid & ~w_wr_commit;
     assign w_ar_hs          = i_s_axil_arvalid & o_s_axil_arready;
 
     assign w_wr_addr_eff    = r_aw_seen ? r_awaddr : i_s_axil_awaddr;
@@ -220,23 +231,40 @@ module soc_bram_axil #(
         end
     end
 
-    assign o_b_rdata = {r_b_q3, r_b_q2, r_b_q1, r_b_q0};
+    // Internal DPB OREG pipeline stages (READ_MODE0/1 = 1'b1 -> 339.8 MHz on GW5A!)
+    always @(posedge i_clk) begin
+        if (r_rd_s1) begin
+            r_a_q0_d <= r_a_q0;
+            r_a_q1_d <= r_a_q1;
+            r_a_q2_d <= r_a_q2;
+            r_a_q3_d <= r_a_q3;
+        end
+        r_b_q0_d <= r_b_q0;
+        r_b_q1_d <= r_b_q1;
+        r_b_q2_d <= r_b_q2;
+        r_b_q3_d <= r_b_q3;
+    end
+
+    assign o_b_rdata = {r_b_q3_d, r_b_q2_d, r_b_q1_d, r_b_q0_d};
 
     // ------------------------------------------------------------------------
     // AXI4-Lite Handshake Registers
     // ------------------------------------------------------------------------
     always @(posedge i_clk) begin
         if (!i_rst_n) begin
-            r_aw_seen <= 1'b0;
-            r_awaddr  <= 16'd0;
-            r_w_seen  <= 1'b0;
-            r_wdata   <= 32'd0;
-            r_wstrb   <= 4'd0;
-            r_bvalid  <= 1'b0;
-            r_bresp   <= RESP_OKAY;
-            r_rvalid  <= 1'b0;
-            r_rresp   <= RESP_OKAY;
-            r_rd_oob  <= 1'b0;
+            r_aw_seen   <= 1'b0;
+            r_awaddr    <= 16'd0;
+            r_w_seen    <= 1'b0;
+            r_wdata     <= 32'd0;
+            r_wstrb     <= 4'd0;
+            r_bvalid    <= 1'b0;
+            r_bresp     <= RESP_OKAY;
+            r_rd_s1     <= 1'b0;
+            r_rresp_s1  <= RESP_OKAY;
+            r_rd_oob_s1 <= 1'b0;
+            r_rvalid    <= 1'b0;
+            r_rresp     <= RESP_OKAY;
+            r_rd_oob    <= 1'b0;
         end else begin
             // Write response clear
             if (r_bvalid && i_s_axil_bready) begin
@@ -261,13 +289,19 @@ module soc_bram_axil #(
                 end
             end
 
-            // Read channel (1-cycle BSRAM latency matches registered r_rvalid)
+            // Read channel (2-cycle DPB + OREG latency matches r_rd_s1 -> r_rvalid)
+            r_rd_s1 <= w_ar_hs;
+            if (w_ar_hs) begin
+                r_rresp_s1  <= w_rd_in_range ? RESP_OKAY : RESP_SLVERR;
+                r_rd_oob_s1 <= ~w_rd_in_range;
+            end
+
             if (r_rvalid && i_s_axil_rready) begin
                 r_rvalid <= 1'b0;
-            end else if (w_ar_hs) begin
+            end else if (r_rd_s1) begin
                 r_rvalid <= 1'b1;
-                r_rresp  <= w_rd_in_range ? RESP_OKAY : RESP_SLVERR;
-                r_rd_oob <= ~w_rd_in_range;
+                r_rresp  <= r_rresp_s1;
+                r_rd_oob <= r_rd_oob_s1;
             end
         end
     end
@@ -276,7 +310,7 @@ module soc_bram_axil #(
     assign o_s_axil_bresp  = r_bresp;
     assign o_s_axil_rvalid = r_rvalid;
     assign o_s_axil_rresp  = r_rresp;
-    assign o_s_axil_rdata  = r_rd_oob ? TRAP_RDATA : {r_a_q3, r_a_q2, r_a_q1, r_a_q0};
+    assign o_s_axil_rdata  = r_rd_oob ? TRAP_RDATA : {r_a_q3_d, r_a_q2_d, r_a_q1_d, r_a_q0_d};
 
 endmodule
 

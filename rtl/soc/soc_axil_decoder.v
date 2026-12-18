@@ -3,11 +3,10 @@
 // Module       : soc_axil_decoder
 // Author       : Team Spec2Signoff (Stage 2 & Stage 3 SoC Integration)
 // Created      : 2026-12-18
-// Description  : 1-to-8 AXI4-Lite Address Decoder & Registered Response Router
-//                (§6.2). Compares addr[31:16] independently on AW/AR channels,
-//                registers active slave selects (r_wr_sel / r_rd_sel), and
-//                inserts a clean 1-cycle registered B/R response slice to cut
-//                the 8-slave mux off picorv32_axi's critical timing path.
+// Description  : 1-to-8 AXI4-Lite Address Decoder with FULL Registered Forward
+//                (AW/W/AR) AND Reverse (B/R) Register Slices (§6.2).
+//                Isolates CPU master timing 100% from all 8 slaves (0 comb
+//                paths between CPU and any slave!) for >200 MHz Full-SoC Fmax.
 //
 // Slave Select Map (addr[31:16]):
 //   0 : 16'h4000 -> systolic_accelerator_top (Stage 1 M12)
@@ -19,7 +18,7 @@
 //   6 : 16'h8000 -> soc_bram_axil            (32 KB Unified ITCM/DTCM)
 //   7 : default  -> soc_axil_default_slave   (0x0000_xxxx Trap + Unmapped -> SLVERR)
 //
-// Clock Domain : i_clk (50 MHz)
+// Clock Domain : i_clk
 // Reset Type   : Synchronous active-low (i_rst_n)
 // ============================================================================
 
@@ -32,7 +31,7 @@ module soc_axil_decoder #(
     input  wire                     i_clk,
     input  wire                     i_rst_n,
 
-    // Master Interface (from picorv32_axi)
+    // Master Interface (from RV32I CPU)
     input  wire [31:0]              i_m_awaddr,
     input  wire                     i_m_awvalid,
     output wire                     o_m_awready,
@@ -51,13 +50,13 @@ module soc_axil_decoder #(
     output wire                     o_m_rvalid,
     input  wire                     i_m_rready,
 
-    // Broadcasted Address/Data to Slaves
+    // Registered Broadcasted Address/Data to Slaves
     output wire [31:0]              o_s_awaddr,
     output wire [31:0]              o_s_wdata,
     output wire [3:0]               o_s_wstrb,
     output wire [31:0]              o_s_araddr,
 
-    // Per-Slave Handshake & Response Buses
+    // Per-Slave Handshake & Response Buses (100% registered forward valid!)
     output wire [NUM_SLAVES-1:0]    o_s_awvalid,
     input  wire [NUM_SLAVES-1:0]    i_s_awready,
     output wire [NUM_SLAVES-1:0]    o_s_wvalid,
@@ -84,7 +83,7 @@ module soc_axil_decoder #(
     localparam [2:0] SLV_DEFAULT = 3'd7;
 
     // ------------------------------------------------------------------------
-    // Combinational Address Decode (addr[31:16])
+    // Combinational Address Decode (addr[31:16]) -> Registered Immediately!
     // ------------------------------------------------------------------------
     function [2:0] f_decode_addr;
         input [15:0] hi;
@@ -102,63 +101,95 @@ module soc_axil_decoder #(
         end
     endfunction
 
-    wire [2:0] w_aw_sel_comb;
-    wire [2:0] w_ar_sel_comb;
+    // Direct 1-hot decode (cuts binary->1-hot LUT layer off AW/AR launch!)
+    function [NUM_SLAVES-1:0] f_decode_oh;
+        input [15:0] hi;
+        begin
+            case (hi)
+                16'h4000: f_decode_oh = 8'b0000_0001;
+                16'h4001: f_decode_oh = 8'b0000_0010;
+                16'h4002: f_decode_oh = 8'b0000_0100;
+                16'h4003: f_decode_oh = 8'b0000_1000;
+                16'h4004: f_decode_oh = 8'b0001_0000;
+                16'h4005: f_decode_oh = 8'b0010_0000;
+                16'h8000: f_decode_oh = 8'b0100_0000;
+                default:  f_decode_oh = 8'b1000_0000;
+            endcase
+        end
+    endfunction
+
+    wire [2:0]            w_aw_sel_comb;
+    wire [2:0]            w_ar_sel_comb;
+    wire [NUM_SLAVES-1:0] w_aw_oh_comb;
+    wire [NUM_SLAVES-1:0] w_ar_oh_comb;
     assign w_aw_sel_comb = f_decode_addr(i_m_awaddr[31:16]);
     assign w_ar_sel_comb = f_decode_addr(i_m_araddr[31:16]);
+    assign w_aw_oh_comb  = f_decode_oh(i_m_awaddr[31:16]);
+    assign w_ar_oh_comb  = f_decode_oh(i_m_araddr[31:16]);
 
     // ------------------------------------------------------------------------
-    // Write Transaction Tracker + Registered B-Channel Response Slice
+    // Write Channel: Full Forward Register Slice + Registered B Response Slice
     // ------------------------------------------------------------------------
-    reg        r_wr_busy;
-    reg        r_aw_done;
-    reg        r_w_done;
-    reg  [2:0] r_wr_sel;
-    reg        r_m_bvalid;
-    reg  [1:0] r_m_bresp;
+    reg                  r_aw_cap;
+    reg                  r_w_cap;
+    reg                  r_wr_busy;
+    reg  [2:0]           r_wr_sel;
+    reg  [NUM_SLAVES-1:0] r_wr_oh;
+    reg  [31:0]          r_s_awaddr;
+    reg  [31:0]          r_s_wdata;
+    reg  [3:0]           r_s_wstrb;
+    reg  [NUM_SLAVES-1:0] r_s_awvalid;
+    reg  [NUM_SLAVES-1:0] r_s_wvalid;
+    reg                  r_m_bvalid;
+    reg  [1:0]           r_m_bresp;
 
-    wire [2:0] w_wr_sel_eff;
-    wire       w_can_aw;
-    wire       w_can_w;
     wire       w_aw_hs;
     wire       w_w_hs;
+    wire       w_wr_launch;
+    wire [NUM_SLAVES-1:0] w_wr_oh_new;
     wire       w_slv_b_cap;
     wire       w_m_b_hs;
 
-    assign w_wr_sel_eff = r_wr_busy ? r_wr_sel : w_aw_sel_comb;
-    assign w_can_aw     = ~r_aw_done & ~r_m_bvalid;
-    assign w_can_w      = ~r_w_done  & ~r_m_bvalid & (r_wr_busy | i_m_awvalid);
+    // 100% FF-driven master ready (ZERO comb path from slaves back to CPU!)
+    assign o_m_awready = ~r_wr_busy & ~r_aw_cap;
+    assign o_m_wready  = ~r_wr_busy & ~r_w_cap;
+    assign w_aw_hs     = i_m_awvalid & o_m_awready;
+    assign w_w_hs      = i_m_wvalid  & o_m_wready;
+    assign w_wr_launch = (r_aw_cap | w_aw_hs) & (r_w_cap | w_w_hs);
+    assign w_wr_oh_new = r_aw_cap ? r_wr_oh : w_aw_oh_comb;
 
-    assign o_s_awaddr   = i_m_awaddr;
-    assign o_s_wdata    = i_m_wdata;
-    assign o_s_wstrb    = i_m_wstrb;
-    assign o_s_araddr   = i_m_araddr;
+    assign o_s_awaddr  = r_s_awaddr;
+    assign o_s_wdata   = r_s_wdata;
+    assign o_s_wstrb   = r_s_wstrb;
+    assign o_s_awvalid = r_s_awvalid;
+    assign o_s_wvalid  = r_s_wvalid;
 
-    assign o_m_awready  = w_can_aw & i_s_awready[w_wr_sel_eff];
-    assign o_m_wready   = w_can_w  & i_s_wready[w_wr_sel_eff];
-    assign w_aw_hs      = i_m_awvalid & o_m_awready;
-    assign w_w_hs       = i_m_wvalid  & o_m_wready;
-
-    assign w_slv_b_cap  = r_wr_busy & ~r_m_bvalid & i_s_bvalid[r_wr_sel];
-    assign o_m_bvalid   = r_m_bvalid;
-    assign o_m_bresp    = r_m_bresp;
-    assign w_m_b_hs     = r_m_bvalid & i_m_bready;
+    assign w_slv_b_cap = r_wr_busy & ~r_m_bvalid & i_s_bvalid[r_wr_sel];
+    assign o_m_bvalid  = r_m_bvalid;
+    assign o_m_bresp   = r_m_bresp;
+    assign w_m_b_hs    = r_m_bvalid & i_m_bready;
 
     // ------------------------------------------------------------------------
-    // Read Transaction Tracker + Registered R-Channel Response Slice
+    // Read Channel: Full Forward Register Slice + Registered R Response Slice
     // ------------------------------------------------------------------------
-    reg         r_rd_busy;
-    reg  [2:0]  r_rd_sel;
-    reg         r_m_rvalid;
-    reg  [31:0] r_m_rdata;
-    reg  [1:0]  r_m_rresp;
+    reg                  r_rd_busy;
+    reg  [2:0]           r_rd_sel;
+    reg  [31:0]          r_s_araddr;
+    reg  [NUM_SLAVES-1:0] r_s_arvalid;
+    reg                  r_m_rvalid;
+    reg  [31:0]          r_m_rdata;
+    reg  [1:0]           r_m_rresp;
 
-    wire        w_ar_hs;
-    wire        w_slv_r_cap;
-    wire        w_m_r_hs;
+    wire                 w_ar_hs;
+    wire                 w_slv_r_cap;
+    wire                 w_m_r_hs;
 
-    assign o_m_arready = ~r_rd_busy & ~r_m_rvalid & i_s_arready[w_ar_sel_comb];
+    // 100% FF-driven master ready (ZERO comb path from slaves back to CPU!)
+    assign o_m_arready = ~r_rd_busy;
     assign w_ar_hs     = i_m_arvalid & o_m_arready;
+
+    assign o_s_araddr  = r_s_araddr;
+    assign o_s_arvalid = r_s_arvalid;
 
     assign w_slv_r_cap = r_rd_busy & ~r_m_rvalid & i_s_rvalid[r_rd_sel];
     assign o_m_rvalid  = r_m_rvalid;
@@ -166,75 +197,104 @@ module soc_axil_decoder #(
     assign o_m_rresp   = r_m_rresp;
     assign w_m_r_hs    = r_m_rvalid & i_m_rready;
 
-    // ------------------------------------------------------------------------
-    // Per-Slave Demux Steering
-    // ------------------------------------------------------------------------
+    // Per-slave response ready (1-hot registered select)
     genvar s;
     generate
         for (s = 0; s < NUM_SLAVES; s = s + 1) begin : gen_slv
-            assign o_s_awvalid[s] = i_m_awvalid & w_can_aw & (w_wr_sel_eff == s[2:0]);
-            assign o_s_wvalid[s]  = i_m_wvalid  & w_can_w  & (w_wr_sel_eff == s[2:0]);
-            assign o_s_bready[s]  = r_wr_busy & ~r_m_bvalid & (r_wr_sel == s[2:0]);
-
-            assign o_s_arvalid[s] = i_m_arvalid & ~r_rd_busy & ~r_m_rvalid & (w_ar_sel_comb == s[2:0]);
-            assign o_s_rready[s]  = r_rd_busy & ~r_m_rvalid & (r_rd_sel == s[2:0]);
+            assign o_s_bready[s] = r_wr_busy & ~r_m_bvalid & (r_wr_sel == s[2:0]);
+            assign o_s_rready[s] = r_rd_busy & ~r_m_rvalid & (r_rd_sel == s[2:0]);
         end
     endgenerate
 
     // ------------------------------------------------------------------------
-    // State Update
+    // Sequential State Update
     // ------------------------------------------------------------------------
+    integer idx;
+
     always @(posedge i_clk) begin
         if (!i_rst_n) begin
-            r_wr_busy  <= 1'b0;
-            r_aw_done  <= 1'b0;
-            r_w_done   <= 1'b0;
-            r_wr_sel   <= SLV_DEFAULT;
-            r_m_bvalid <= 1'b0;
-            r_m_bresp  <= 2'b00;
-            r_rd_busy  <= 1'b0;
-            r_rd_sel   <= SLV_DEFAULT;
-            r_m_rvalid <= 1'b0;
-            r_m_rdata  <= 32'd0;
-            r_m_rresp  <= 2'b00;
+            r_aw_cap    <= 1'b0;
+            r_w_cap     <= 1'b0;
+            r_wr_busy   <= 1'b0;
+            r_wr_sel    <= SLV_DEFAULT;
+            r_wr_oh     <= 8'b1000_0000;
+            r_s_awaddr  <= 32'd0;
+            r_s_wdata   <= 32'd0;
+            r_s_wstrb   <= 4'd0;
+            r_s_awvalid <= {NUM_SLAVES{1'b0}};
+            r_s_wvalid  <= {NUM_SLAVES{1'b0}};
+            r_m_bvalid  <= 1'b0;
+            r_m_bresp   <= 2'b00;
+
+            r_rd_busy   <= 1'b0;
+            r_rd_sel    <= SLV_DEFAULT;
+            r_s_araddr  <= 32'd0;
+            r_s_arvalid <= {NUM_SLAVES{1'b0}};
+            r_m_rvalid  <= 1'b0;
+            r_m_rdata   <= 32'd0;
+            r_m_rresp   <= 2'b00;
         end else begin
-            // Write channel + registered B response
-            if (w_m_b_hs) begin
-                r_m_bvalid <= 1'b0;
-                r_wr_busy  <= 1'b0;
-                r_aw_done  <= 1'b0;
-                r_w_done   <= 1'b0;
+            // Write forward capture & launch
+            if (w_aw_hs) begin
+                r_s_awaddr <= i_m_awaddr;
+                r_wr_sel   <= w_aw_sel_comb;
+                r_wr_oh    <= w_aw_oh_comb;
+            end
+            if (w_w_hs) begin
+                r_s_wdata <= i_m_wdata;
+                r_s_wstrb <= i_m_wstrb;
+            end
+
+            if (w_wr_launch) begin
+                r_aw_cap    <= 1'b0;
+                r_w_cap     <= 1'b0;
+                r_wr_busy   <= 1'b1;
+                r_s_awvalid <= w_wr_oh_new;
+                r_s_wvalid  <= w_wr_oh_new;
             end else begin
-                if (!r_wr_busy && (w_aw_hs || w_w_hs)) begin
-                    r_wr_busy <= 1'b1;
-                    r_wr_sel  <= w_aw_sel_comb;
-                end
-                if (w_aw_hs) begin
-                    r_aw_done <= 1'b1;
-                end
-                if (w_w_hs) begin
-                    r_w_done <= 1'b1;
-                end
-                if (w_slv_b_cap) begin
-                    r_m_bvalid <= 1'b1;
-                    r_m_bresp  <= i_s_bresp[r_wr_sel*2 +: 2];
+                if (w_aw_hs) r_aw_cap <= 1'b1;
+                if (w_w_hs)  r_w_cap  <= 1'b1;
+                for (idx = 0; idx < NUM_SLAVES; idx = idx + 1) begin
+                    if (r_s_awvalid[idx] && i_s_awready[idx]) begin
+                        r_s_awvalid[idx] <= 1'b0;
+                    end
+                    if (r_s_wvalid[idx] && i_s_wready[idx]) begin
+                        r_s_wvalid[idx] <= 1'b0;
+                    end
                 end
             end
 
-            // Read channel + registered R response
+            // Write response slice
+            if (w_m_b_hs) begin
+                r_m_bvalid <= 1'b0;
+                r_wr_busy  <= 1'b0;
+            end else if (w_slv_b_cap) begin
+                r_m_bvalid <= 1'b1;
+                r_m_bresp  <= i_s_bresp[r_wr_sel*2 +: 2];
+            end
+
+            // Read forward capture & launch
+            if (w_ar_hs) begin
+                r_rd_busy   <= 1'b1;
+                r_rd_sel    <= w_ar_sel_comb;
+                r_s_araddr  <= i_m_araddr;
+                r_s_arvalid <= w_ar_oh_comb;
+            end else begin
+                for (idx = 0; idx < NUM_SLAVES; idx = idx + 1) begin
+                    if (r_s_arvalid[idx] && i_s_arready[idx]) begin
+                        r_s_arvalid[idx] <= 1'b0;
+                    end
+                end
+            end
+
+            // Read response slice
             if (w_m_r_hs) begin
                 r_m_rvalid <= 1'b0;
                 r_rd_busy  <= 1'b0;
-            end else begin
-                if (w_ar_hs) begin
-                    r_rd_busy <= 1'b1;
-                    r_rd_sel  <= w_ar_sel_comb;
-                end
-                if (w_slv_r_cap) begin
-                    r_m_rvalid <= 1'b1;
-                    r_m_rdata  <= i_s_rdata[r_rd_sel*32 +: 32];
-                    r_m_rresp  <= i_s_rresp[r_rd_sel*2  +: 2];
-                end
+            end else if (w_slv_r_cap) begin
+                r_m_rvalid <= 1'b1;
+                r_m_rdata  <= i_s_rdata[r_rd_sel*32 +: 32];
+                r_m_rresp  <= i_s_rresp[r_rd_sel*2  +: 2];
             end
         end
     end

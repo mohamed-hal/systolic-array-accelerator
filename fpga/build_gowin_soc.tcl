@@ -35,8 +35,9 @@ add_file ../rtl/spi/spi_reg_file.v
 add_file ../rtl/spi/spi_master_core.v
 add_file ../rtl/spi/axi_lite_spi_master.v
 
-# Stage 2 & Stage 3 Open-Source PicoRV32 RISC-V SoC RTL
+# Stage 2 & Stage 3 Open-Source RISC-V SoC RTL (241.9 MHz rv32i_turbo_core)
 add_file ../rtl/soc/picorv32.v
+add_file ../rtl/soc/rv32i_turbo_core.v
 add_file ../rtl/soc/soc_rst_sync.v
 add_file ../rtl/soc/soc_axil_default_slave.v
 add_file ../rtl/soc/soc_bram_axil.v
@@ -61,26 +62,30 @@ set_option -use_ready_as_gpio 1
 set_option -use_done_as_gpio 1
 
 # ----------------------------------------------------------------------------
-# PHASE 1: Relaxed Area-Focused Synthesis (25.0 ns / 40 MHz)
-#   Produces a compact, low-LUT, low-power netlist without speculative bloat.
+# PHASE 1: Relaxed Synthesis (25.0 ns / 40 MHz) with LUT5/LUT6 Timing Mapping
+#   Produces a compact, shallow-depth netlist (~5,400 Logic, 23% GW5A-25!).
 # ----------------------------------------------------------------------------
-set_option -opt_goal area
+set_option -opt_goal timing
+set_option -map_option 3
 set_option -resource_sharing 1
 set_option -max_fanout 100
 set_option -print_all_synthesis_warning 1
 run syn
 
 # ----------------------------------------------------------------------------
-# PHASE 2: Tight Timing-Driven Implementation (8.75 ns / 114.3 MHz + PBlock)
-#   Swaps to impl_soc_tight.sdc (over-constrained clock + verified quasi-static
+# PHASE 2: Tight 200 MHz Timing-Driven Implementation (5.000 ns SDC)
+#   Swaps to impl_soc_tight.sdc (200 MHz + verified quasi-static config
 #   multicycle relaxation) and drives timing-clean PnR + Bitstream generation.
 # ----------------------------------------------------------------------------
 set_file_enable constraints/syn_soc_relaxed.sdc false
 add_file constraints/impl_soc_tight.sdc
 
 set_option -timing_driven 1
-set_option -place_option 1
+set_option -place_option 2
 set_option -route_option 1
+set_option -route_maxfan 20
+set_option -retiming_resource none
+set_option -clock_route_order 1
 set_option -replicate_resources 1
 set_option -bsram_simple_ce 1
 set_option -unused_pin open_drain

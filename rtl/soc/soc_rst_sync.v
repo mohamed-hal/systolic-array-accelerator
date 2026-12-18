@@ -28,29 +28,42 @@ module soc_rst_sync (
     (* ASYNC_REG = "TRUE" *) reg r_rst_meta_n;
     (* ASYNC_REG = "TRUE" *) reg r_rst_sync_n;
 
-    // 2 preserved regional fanout-tree registers (identical cycle-accurate release;
-    // keeps GW5A LW clock spine under budget while splitting CPU/Bus vs Accel load)
-    (* syn_preserve = 1 *) reg r_rst_sys_n;
-    (* syn_preserve = 1 *) reg r_rst_accel_n;
+    // 2-level balanced regional reset fanout tree:
+    //   Stage 1 (mid): 2 preserved root branches prevent cross-domain merge
+    //   Stage 2 (leaf): fanout-bounded clones keep reset delay < 2.5 ns!
+    (* syn_preserve = 1 *) reg r_rst_mid_sys_n;
+    (* syn_preserve = 1 *) reg r_rst_mid_acc_n;
+    (* syn_maxfan = 24 *)  reg r_rst_cpu_n;
+    (* syn_maxfan = 24 *)  reg r_rst_bus_n;
+    (* syn_maxfan = 24 *)  reg r_rst_periph_n;
+    (* syn_maxfan = 24 *)  reg r_rst_accel_n;
 
     always @(posedge i_clk or negedge i_arst_n) begin
         if (!i_arst_n) begin
-            r_rst_meta_n  <= 1'b0;
-            r_rst_sync_n  <= 1'b0;
-            r_rst_sys_n   <= 1'b0;
-            r_rst_accel_n <= 1'b0;
+            r_rst_meta_n    <= 1'b0;
+            r_rst_sync_n    <= 1'b0;
+            r_rst_mid_sys_n <= 1'b0;
+            r_rst_mid_acc_n <= 1'b0;
+            r_rst_cpu_n     <= 1'b0;
+            r_rst_bus_n     <= 1'b0;
+            r_rst_periph_n  <= 1'b0;
+            r_rst_accel_n   <= 1'b0;
         end else begin
-            r_rst_meta_n  <= 1'b1;
-            r_rst_sync_n  <= r_rst_meta_n;
-            r_rst_sys_n   <= r_rst_sync_n;
-            r_rst_accel_n <= r_rst_sync_n;
+            r_rst_meta_n    <= 1'b1;
+            r_rst_sync_n    <= r_rst_meta_n;
+            r_rst_mid_sys_n <= r_rst_sync_n;
+            r_rst_mid_acc_n <= r_rst_sync_n;
+            r_rst_cpu_n     <= r_rst_mid_sys_n;
+            r_rst_bus_n     <= r_rst_mid_sys_n;
+            r_rst_periph_n  <= r_rst_mid_sys_n;
+            r_rst_accel_n   <= r_rst_mid_acc_n;
         end
     end
 
-    assign o_rst_cpu_n    = r_rst_sys_n;
+    assign o_rst_cpu_n    = r_rst_cpu_n;
     assign o_rst_accel_n  = r_rst_accel_n;
-    assign o_rst_bus_n    = r_rst_sys_n;
-    assign o_rst_periph_n = r_rst_sys_n;
+    assign o_rst_bus_n    = r_rst_bus_n;
+    assign o_rst_periph_n = r_rst_periph_n;
 
 endmodule
 

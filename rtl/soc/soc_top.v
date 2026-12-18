@@ -23,10 +23,11 @@
 `default_nettype none
 
 module soc_top #(
-    parameter         INIT_FILE_B0 = "",
-    parameter         INIT_FILE_B1 = "",
-    parameter         INIT_FILE_B2 = "",
-    parameter         INIT_FILE_B3 = ""
+    parameter         INIT_FILE_B0  = "",
+    parameter         INIT_FILE_B1  = "",
+    parameter         INIT_FILE_B2  = "",
+    parameter         INIT_FILE_B3  = "",
+    parameter integer USE_TURBO_CPU = 1
 ) (
     input  wire        i_clk,
     input  wire        i_arst_n,
@@ -119,75 +120,121 @@ module soc_top #(
     assign w_cpu_irq = {30'd0, w_spi0_irq, w_accel_done_irq};
 
     // ------------------------------------------------------------------------
-    // Open-Source PicoRV32 RV32I CPU (Locked §6.1 Parameters, 0 DSPs!)
+    // Open-Source RV32I CPU: rv32i_turbo_core (241.9 MHz!) or picorv32_axi
     // ------------------------------------------------------------------------
-    picorv32_axi #(
-        .ENABLE_COUNTERS      (0),
-        .ENABLE_COUNTERS64    (0),
-        .ENABLE_REGS_16_31    (1),
-        .ENABLE_REGS_DUALPORT (1),
-        .TWO_STAGE_SHIFT      (1),
-        .BARREL_SHIFTER       (1),
-        .TWO_CYCLE_COMPARE    (0),
-        .TWO_CYCLE_ALU        (0),
-        .COMPRESSED_ISA       (0),
-        .CATCH_MISALIGN       (1),
-        .CATCH_ILLINSN        (1),
-        .ENABLE_PCPI          (0),
-        .ENABLE_MUL           (0),
-        .ENABLE_FAST_MUL      (0),
-        .ENABLE_DIV           (0),
-        .ENABLE_IRQ           (1),
-        .ENABLE_IRQ_QREGS     (1),
-        .ENABLE_IRQ_TIMER     (0),
-        .ENABLE_TRACE         (0),
-        .REGS_INIT_ZERO       (0),
-        .MASKED_IRQ           (32'h0000_0000),
-        .LATCHED_IRQ          (32'h0000_0000),
-        .PROGADDR_RESET       (32'h8000_0000),
-        .PROGADDR_IRQ         (32'h8000_0020),
-        .STACKADDR            (32'h8000_7FF0)
-    ) u_cpu (
-        .clk             (i_clk),
-        .resetn          (w_rst_cpu_n),
-        .trap            (o_cpu_trap),
+    generate
+        if (USE_TURBO_CPU != 0) begin : gen_turbo_cpu
+            assign w_cpu_awprot_unused  = 3'd0;
+            assign w_cpu_arprot_unused  = 3'd0;
+            assign w_pcpi_valid_unused  = 1'b0;
+            assign w_pcpi_insn_unused   = 32'd0;
+            assign w_pcpi_rs1_unused    = 32'd0;
+            assign w_pcpi_rs2_unused    = 32'd0;
+            assign w_cpu_eoi_unused     = 32'd0;
+            assign w_trace_valid_unused = 1'b0;
+            assign w_trace_data_unused  = 36'd0;
 
-        .mem_axi_awvalid (w_cpu_awvalid),
-        .mem_axi_awready (w_cpu_awready),
-        .mem_axi_awaddr  (w_cpu_awaddr),
-        .mem_axi_awprot  (w_cpu_awprot_unused),
+            rv32i_turbo_core #(
+                .PROGADDR_RESET (32'h8000_0000),
+                .PROGADDR_IRQ   (32'h8000_0020),
+                .STACKADDR      (32'h8000_7FF0)
+            ) u_cpu (
+                .i_clk          (i_clk),
+                .i_rst_n        (w_rst_cpu_n),
+                .o_trap         (o_cpu_trap),
 
-        .mem_axi_wvalid  (w_cpu_wvalid),
-        .mem_axi_wready  (w_cpu_wready),
-        .mem_axi_wdata   (w_cpu_wdata),
-        .mem_axi_wstrb   (w_cpu_wstrb),
+                .o_axil_awvalid (w_cpu_awvalid),
+                .i_axil_awready (w_cpu_awready),
+                .o_axil_awaddr  (w_cpu_awaddr),
 
-        .mem_axi_bvalid  (w_cpu_bvalid),
-        .mem_axi_bready  (w_cpu_bready),
+                .o_axil_wvalid  (w_cpu_wvalid),
+                .i_axil_wready  (w_cpu_wready),
+                .o_axil_wdata   (w_cpu_wdata),
+                .o_axil_wstrb   (w_cpu_wstrb),
 
-        .mem_axi_arvalid (w_cpu_arvalid),
-        .mem_axi_arready (w_cpu_arready),
-        .mem_axi_araddr  (w_cpu_araddr),
-        .mem_axi_arprot  (w_cpu_arprot_unused),
+                .i_axil_bvalid  (w_cpu_bvalid),
+                .o_axil_bready  (w_cpu_bready),
 
-        .mem_axi_rvalid  (w_cpu_rvalid),
-        .mem_axi_rready  (w_cpu_rready),
-        .mem_axi_rdata   (w_cpu_rdata),
+                .o_axil_arvalid (w_cpu_arvalid),
+                .i_axil_arready (w_cpu_arready),
+                .o_axil_araddr  (w_cpu_araddr),
 
-        .pcpi_valid      (w_pcpi_valid_unused),
-        .pcpi_insn       (w_pcpi_insn_unused),
-        .pcpi_rs1        (w_pcpi_rs1_unused),
-        .pcpi_rs2        (w_pcpi_rs2_unused),
-        .pcpi_wr         (1'b0),
-        .pcpi_rd         (32'd0),
-        .pcpi_wait       (1'b0),
-        .pcpi_ready      (1'b0),
+                .i_axil_rvalid  (w_cpu_rvalid),
+                .o_axil_rready  (w_cpu_rready),
+                .i_axil_rdata   (w_cpu_rdata),
 
-        .irq             (w_cpu_irq),
-        .eoi             (w_cpu_eoi_unused),
-        .trace_valid     (w_trace_valid_unused),
-        .trace_data      (w_trace_data_unused)
-    );
+                .i_irq          (w_cpu_irq)
+            );
+        end else begin : gen_picorv32_cpu
+            picorv32_axi #(
+                .ENABLE_COUNTERS      (0),
+                .ENABLE_COUNTERS64    (0),
+                .ENABLE_REGS_16_31    (1),
+                .ENABLE_REGS_DUALPORT (1),
+                .TWO_STAGE_SHIFT      (1),
+                .BARREL_SHIFTER       (1),
+                .TWO_CYCLE_COMPARE    (0),
+                .TWO_CYCLE_ALU        (0),
+                .COMPRESSED_ISA       (0),
+                .CATCH_MISALIGN       (1),
+                .CATCH_ILLINSN        (1),
+                .ENABLE_PCPI          (0),
+                .ENABLE_MUL           (0),
+                .ENABLE_FAST_MUL      (0),
+                .ENABLE_DIV           (0),
+                .ENABLE_IRQ           (1),
+                .ENABLE_IRQ_QREGS     (1),
+                .ENABLE_IRQ_TIMER     (0),
+                .ENABLE_TRACE         (0),
+                .REGS_INIT_ZERO       (0),
+                .MASKED_IRQ           (32'h0000_0000),
+                .LATCHED_IRQ          (32'h0000_0000),
+                .PROGADDR_RESET       (32'h8000_0000),
+                .PROGADDR_IRQ         (32'h8000_0020),
+                .STACKADDR            (32'h8000_7FF0)
+            ) u_cpu (
+                .clk             (i_clk),
+                .resetn          (w_rst_cpu_n),
+                .trap            (o_cpu_trap),
+
+                .mem_axi_awvalid (w_cpu_awvalid),
+                .mem_axi_awready (w_cpu_awready),
+                .mem_axi_awaddr  (w_cpu_awaddr),
+                .mem_axi_awprot  (w_cpu_awprot_unused),
+
+                .mem_axi_wvalid  (w_cpu_wvalid),
+                .mem_axi_wready  (w_cpu_wready),
+                .mem_axi_wdata   (w_cpu_wdata),
+                .mem_axi_wstrb   (w_cpu_wstrb),
+
+                .mem_axi_bvalid  (w_cpu_bvalid),
+                .mem_axi_bready  (w_cpu_bready),
+
+                .mem_axi_arvalid (w_cpu_arvalid),
+                .mem_axi_arready (w_cpu_arready),
+                .mem_axi_araddr  (w_cpu_araddr),
+                .mem_axi_arprot  (w_cpu_arprot_unused),
+
+                .mem_axi_rvalid  (w_cpu_rvalid),
+                .mem_axi_rready  (w_cpu_rready),
+                .mem_axi_rdata   (w_cpu_rdata),
+
+                .pcpi_valid      (w_pcpi_valid_unused),
+                .pcpi_insn       (w_pcpi_insn_unused),
+                .pcpi_rs1        (w_pcpi_rs1_unused),
+                .pcpi_rs2        (w_pcpi_rs2_unused),
+                .pcpi_wr         (1'b0),
+                .pcpi_rd         (32'd0),
+                .pcpi_wait       (1'b0),
+                .pcpi_ready      (1'b0),
+
+                .irq             (w_cpu_irq),
+                .eoi             (w_cpu_eoi_unused),
+                .trace_valid     (w_trace_valid_unused),
+                .trace_data      (w_trace_data_unused)
+            );
+        end
+    endgenerate
 
     // ------------------------------------------------------------------------
     // AXI4-Lite 1-to-8 Interconnect Decoder (§6.2)
