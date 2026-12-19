@@ -341,11 +341,12 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
         self.wfile.write(raw)
 
     def do_GET(self):
-        if self.path == "/api/ports":
+        clean_path = self.path.split("?", 1)[0]
+        if clean_path == "/api/ports":
             ports = list_com_ports()
             self.send_json({"ports": ports, "connected": SER_CONN["port"]})
             return
-        if self.path == "/":
+        if clean_path == "/":
             self.path = "/index.html"
         return super().do_GET()
 
@@ -418,7 +419,7 @@ if __name__ == "__main__":
     no_browser = "--no-browser" in sys.argv
     socketserver.ThreadingTCPServer.allow_reuse_address = True
     httpd = socketserver.ThreadingTCPServer(("127.0.0.1", port), StudioHandler)
-    url = f"http://127.0.0.1:{port}"
+    url = f"http://127.0.0.1:{port}/?v={int(time.time())}"
     print("================================================================")
     print("  Spec2Signoff — Tang Primer 25K Live AI Accelerator Studio")
     print(f"  Running at: {url}  (Press Ctrl+C to stop)")
