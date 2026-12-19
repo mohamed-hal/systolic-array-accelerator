@@ -191,7 +191,14 @@ def run_bit_exact_sim(pixels_1024, leaky=0, cls_filter=0):
         q = (acc >> FC_SHIFT) + ((acc >> (FC_SHIFT - 1)) & 1)
         logits.append(max(-128, min(127, q)))
 
-    c_lo, c_hi = (0, 10) if cls_filter == 1 else ((10, NUM_CLASSES) if cls_filter == 2 else (0, NUM_CLASSES))
+    if cls_filter == 1:
+        c_lo, c_hi = 0, 10
+    elif cls_filter == 2:
+        c_lo, c_hi = 10, 36
+    elif cls_filter == 3:
+        c_lo, c_hi = 36, NUM_CLASSES
+    else:
+        c_lo, c_hi = 0, NUM_CLASSES
     pred = max(range(c_lo, c_hi), key=lambda i: logits[i])
     sparsity = int(round(100.0 * zeros / total))
 
@@ -320,6 +327,10 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
 
     def log_message(self, fmt, *args):
         pass  # Keep console clean
+
+    def end_headers(self):
+        self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
+        super().end_headers()
 
     def send_json(self, obj, code=200):
         raw = json.dumps(obj).encode("utf-8")

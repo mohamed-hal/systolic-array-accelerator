@@ -514,7 +514,7 @@
 <header>
   <div class="hdr-left">
     <span class="hdr-title" id="hdrTitle">Spec2Signoff Studio</span>
-    <span class="hdr-sub">32 &times; 32 INT8 &middot; 36-Class (0&ndash;9, A&ndash;Z) CNN</span>
+    <span class="hdr-sub">32 &times; 32 INT8 &middot; 62-Class (0&ndash;9, A&ndash;Z, a&ndash;z) CNN</span>
   </div>
   <div class="hdr-mid" id="hdrMid">Tang Primer 25K (GW5A-LV25) &middot; 217.0 MHz RISC-V Turbo SoC</div>
   <div class="hdr-right">
@@ -533,7 +533,7 @@
   <section id="view-input" class="view active">
     <div class="card draw-card">
       <div class="card-title" style="width:100%">
-        <span>Input Canvas (Draw 0&ndash;9, A&ndash;Z or Upload)</span>
+        <span>Input Canvas (Draw 0&ndash;9, A&ndash;Z, a&ndash;z or Upload)</span>
         <span class="mono" style="font-size:11px;color:var(--muted)">Auto-Syncs 0.96&Prime; LCD</span>
       </div>
       <div class="canvas-frame">
@@ -548,8 +548,10 @@
       </div>
       <div class="toolbar" style="margin-top:6px">
         <button id="btnActMode" title="Toggle ReLU vs LeakyReLU Sparsity">Act: <b id="actLbl" style="color:var(--green)">ReLU</b></button>
-        <button id="btnScope" title="Filter 36 Hardware Classes (ALL / Digits / Letters)">Scope: <b id="scopeLbl" style="color:var(--cyan)">0-9 + A-Z</b></button>
-        <button id="btnPresetTab" title="Switch Preset Strip between 0-9 and A-Z">Presets: <b id="presetTabLbl" style="color:var(--gold)">0-9</b></button>
+        <button id="btnScope" title="Cycle 62-Class Scope (ALL / 0-9 / A-Z / a-z)">Scope: <b id="scopeLbl" style="color:var(--cyan)">ALL 62</b></button>
+        <button id="tabDigits" class="gold" style="padding:4px 8px">0&ndash;9</button>
+        <button id="tabUpper" style="padding:4px 8px">A&ndash;Z</button>
+        <button id="tabLower" style="padding:4px 8px">a&ndash;z</button>
       </div>
       <div class="preset-row" id="presetRow" style="flex-wrap:wrap;max-width:356px"></div>
     </div>
@@ -560,7 +562,7 @@
         <div class="uart-line"><div class="uart-pulse" id="uartPulse"></div></div>
       </div>
       <div class="mono" style="font-size:12px;color:var(--muted)">1,024 bytes &middot; 115,200 Bd</div>
-      <div class="mono" style="font-size:11px;color:var(--teal);text-align:center" id="uartStatus">Ready &mdash; Draw 0&ndash;9 or A&ndash;Z!</div>
+      <div class="mono" style="font-size:11px;color:var(--teal);text-align:center" id="uartStatus">Ready &mdash; Draw 0&ndash;9, A&ndash;Z, or a&ndash;z!</div>
     </div>
 
     <div class="card draw-card">
@@ -682,8 +684,8 @@
       <div style="flex:1;display:flex;gap:18px;min-height:0">
         <div class="card score-card">
           <div class="card-title">
-            <span>Layer 2 Hardware FC Score Registers (Top-10 of 36: 0&ndash;9, A&ndash;Z)</span>
-            <span class="mono" style="font-size:11.5px;color:var(--muted)">TP=9 Multi-Tile DMA &middot; 36 INT8 Logits</span>
+            <span>Layer 2 Hardware FC Score Registers (Top-10 of 62: 0&ndash;9, A&ndash;Z, a&ndash;z)</span>
+            <span class="mono" style="font-size:11.5px;color:var(--muted)">TP=16 Multi-Tile DMA &middot; 62 INT8 Logits</span>
           </div>
           <div class="score-list" id="scoreList"></div>
         </div>
@@ -739,11 +741,11 @@ const dctx = drawCanvas.getContext('2d');
 const ramCanvas = document.getElementById('ramCanvas');
 const rctx = ramCanvas.getContext('2d');
 
-const LABELS_36 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+const LABELS_62 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'.split('');
 let isDrawing = false, lastX = 0, lastY = 0;
 let leakyMode = 0;
-let clsFilter = 0; // 0=ALL(0-9,A-Z), 1=DIGITS(0-9), 2=LETTERS(A-Z)
-let presetMode = 'digits'; // 'digits' or 'letters'
+let clsFilter = 0; // 0=ALL(62), 1=0-9, 2=A-Z, 3=a-z
+let presetMode = 'upper'; // 'digits', 'upper', or 'lower'
 let currentStage = 0;
 let pixels32 = new Array(1024).fill(0);
 let lastResult = null;
@@ -763,11 +765,15 @@ for (let r = 0; r < 4; r++) {
 const presetRow = document.getElementById('presetRow');
 function renderPresetButtons() {
   presetRow.innerHTML = '';
-  const items = presetMode === 'digits' ? LABELS_36.slice(0, 10) : LABELS_36.slice(10);
+  document.getElementById('tabDigits').className = presetMode === 'digits' ? 'gold' : '';
+  document.getElementById('tabUpper').className  = presetMode === 'upper'  ? 'gold' : '';
+  document.getElementById('tabLower').className  = presetMode === 'lower'  ? 'gold' : '';
+  const items = presetMode === 'digits' ? LABELS_62.slice(0, 10)
+              : (presetMode === 'upper' ? LABELS_62.slice(10, 36) : LABELS_62.slice(36, 62));
   for (const ch of items) {
     const b = document.createElement('button');
     b.className = 'preset-btn';
-    if (presetMode === 'letters') { b.style.width = '24px'; b.style.height = '22px'; b.style.fontSize = '11px'; }
+    if (presetMode !== 'digits') { b.style.width = '24px'; b.style.height = '22px'; b.style.fontSize = '11px'; }
     b.textContent = ch;
     b.onclick = () => drawPresetChar(ch);
     presetRow.appendChild(b);
@@ -848,7 +854,7 @@ function drawPresetChar(ch) {
   dctx.font = 'bold 215px Arial, Segoe UI, sans-serif';
   dctx.textAlign = 'center';
   dctx.textBaseline = 'middle';
-  dctx.fillText(String(ch).toUpperCase(), 144, 152);
+  dctx.fillText(String(ch), 144, 152);
   quantizeCanvasTo32();
   runInference(false);
 }
@@ -1019,19 +1025,17 @@ document.getElementById('btnActMode').onclick = () => {
   runInference(false);
 };
 document.getElementById('btnScope').onclick = () => {
-  clsFilter = (clsFilter + 1) % 3;
+  clsFilter = (clsFilter + 1) % 4;
   const lbl = document.getElementById('scopeLbl');
-  const names = ['0-9 + A-Z', '0-9 Only', 'A-Z Only'];
-  const cols  = ['var(--cyan)', 'var(--green)', 'var(--gold)'];
+  const names = ['ALL 62', '0-9 Only', 'A-Z Only', 'a-z Only'];
+  const cols  = ['var(--cyan)', 'var(--green)', 'var(--gold)', 'var(--indigo)'];
   lbl.textContent = names[clsFilter];
   lbl.style.color = cols[clsFilter];
   runInference(false);
 };
-document.getElementById('btnPresetTab').onclick = () => {
-  presetMode = presetMode === 'digits' ? 'letters' : 'digits';
-  document.getElementById('presetTabLbl').textContent = presetMode === 'digits' ? '0-9' : 'A-Z';
-  renderPresetButtons();
-};
+document.getElementById('tabDigits').onclick = () => { presetMode = 'digits'; renderPresetButtons(); };
+document.getElementById('tabUpper').onclick  = () => { presetMode = 'upper';  renderPresetButtons(); };
+document.getElementById('tabLower').onclick  = () => { presetMode = 'lower';  renderPresetButtons(); };
 document.getElementById('btnUpload').onclick = () => document.getElementById('fileInput').click();
 document.getElementById('fileInput').onchange = (e) => {
   const f = e.target.files[0];
@@ -1075,7 +1079,7 @@ async function runInference(jumpToResult) {
   if (!r.ok) return;
   lastResult = r.data;
   updateAllViews(lastResult);
-  const pch = lastResult.pred_char || LABELS_36[lastResult.pred] || String(lastResult.pred);
+  const pch = lastResult.pred_char || LABELS_62[lastResult.pred] || String(lastResult.pred);
   document.getElementById('uartStatus').textContent =
     `${lastResult.source}: PRED='${pch}' (LCD Live!) | Sparsity ${lastResult.sparsity_pct}%`;
   if (jumpToResult) setStage(8);
@@ -1088,14 +1092,14 @@ function updateAllViews(d) {
   }
   renderFeatureMap(document.getElementById('resEdgeCanvas'), d.maps[3], 3);
   renderPool64(d.pooled64);
-  const labels = d.labels || LABELS_36;
+  const labels = d.labels || LABELS_62;
   const pch = d.pred_char || labels[d.pred] || String(d.pred);
   document.getElementById('mapsSourceBadge').textContent =
     d.source === 'LIVE FPGA' ? `LIVE SILICON (${d.port}) + 0.96" LCD` : 'BIT-EXACT GOLDEN MODEL';
 
-  // Top-10 Diverging Score Bars across active class scope (0-9, A-Z, or All 36)
-  const cLo = clsFilter === 1 ? 0 : (clsFilter === 2 ? 10 : 0);
-  const cHi = clsFilter === 1 ? 10 : d.logits.length;
+  // Top-10 Diverging Score Bars across active class scope (ALL 62, 0-9, A-Z, or a-z)
+  const cLo = clsFilter === 1 ? 0 : (clsFilter === 2 ? 10 : (clsFilter === 3 ? 36 : 0));
+  const cHi = clsFilter === 1 ? 10 : (clsFilter === 2 ? 36 : d.logits.length);
   const ranked = [];
   for (let i = cLo; i < cHi; i++) ranked.push({ idx: i, lbl: labels[i], val: d.logits[i] });
   if (clsFilter !== 1) ranked.sort((a, b) => b.val - a.val);
