@@ -46,7 +46,11 @@ module tang_primer_25k_soc_top #(
     output wire       o_lcd_mosi,
     output wire       o_lcd_dc,
     output wire       o_lcd_sclk,
-    output wire       o_lcd_rst_n
+    output wire       o_lcd_rst_n,
+
+    // Onboard BL616 USB-C UART Bridge (Pins B3 RX / C3 TX - 0 PMODs used!)
+    input  wire       i_uart_rx,
+    output wire       o_uart_tx
 );
 
     wire        w_clk_soc;
@@ -109,6 +113,8 @@ module tang_primer_25k_soc_top #(
         .o_spi1_aux_rst_n (w_spi1_rst_n_unused),
 
         .i_btn_raw        (w_btn_active_hi),
+        .i_uart_rx        (i_uart_rx),
+        .o_uart_tx        (o_uart_tx),
         .o_pmod_led       (w_pmod_led_hi),
         .o_led_ready      (o_led_ready),
         .o_led_done       (o_led_done),

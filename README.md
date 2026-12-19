@@ -14,7 +14,7 @@
 
 A complete, 100% open-source **216.67 MHz Hardware-DFS (`DCS`) + Clock-Tree-Gated (`DCE`) + Sparsity-Gated RISC-V AI Accelerator SoC** (reaching **`217.253 MHz` `w_clk_soc` / `220.185 MHz` `w_clk_dp`**, **`99.0%` of the `218.8 MHz` `GW5A-LV25MG121NES` silicon pulse-width limit** while occupying only **`17.8%` Logic (`4,098` LUT+ALU), `16.8%` Registers (`3,918` FF), and `31.8%` CLS (`3,667`)** and achieving **`24.61 GOPS/W` peak (`281.8 mW`, `30.37 GOPS/W` dynamic)**, **`81.6 mW` real mixed-workload SoC power (`27.76 °C` Tj)**, and **`80.5 mW` Eco Standby (`~72 mW` physical @ `50 MHz`)** in Official Gowin Power Analyzer!) built around a deep-pipelined, weight-stationary **N × N systolic-array INT8 AI accelerator** (`N = 4` live on silicon using **8 cascaded dual-MAC `MULTADDALU12X12` DSPs + 4 sparsity-gated `MULT27X36` PPU DSPs** with all internal `IREG + PREG + OREG` registers enabled, `N = 8` verified in simulation), hard silicon **`DCS` glitch-free Turbo Boost (`50.000 MHz` Eco ↔ `216.667 MHz` Turbo)**, hard silicon **`DCE` accelerator clock-tree gating (`0 MHz` for `98.76%` of mixed SoC time)**, dual **AXI4-Lite SPI Master IPs** (Modes 0–3, DFS-aware SPI divider), a **Stage-2 Stream PIO Bridge**, a **Stage-3 LUT-Only Descriptor Stream DMA** (with live PIO-vs-DMA cycle-race telemetry on LCD!), an on-chip dual-output **`PLLA`** (`f_VCO = 1300 MHz`), and our custom **241.9 MHz open-source `rv32i_turbo_core` RV32I CPU** (100% binary- & IRQ-compatible with `picorv32_axi`, selectable via `USE_TURBO_CPU = 0` — zero encrypted vendor soft cores), built by Team **Spec2Signoff** for the **IEEE CASS Student Design Competition — Track 8 (AI-Driven Hardware)**.
 
-Both custom IPs are synthesized, placed-and-routed, and **verified live on hardware** on a **Sipeed Tang Primer 25K (`GW5A-LV25MG121NES`)** board executing bit-exact `4×8×4` GEMM verification, a live **Stage 2 PIO vs Stage 3 DMA Cycle Race**, and an **End-to-End 2-Layer Quantized Neural Network** (`32×32` 4-channel `3×3` Conv2D — `36,864 MACs` in **`0.019 ms` / `52,000 FPS` @ `216.67 MHz`**, **76% live measured array utilization** → Spatial Pyramid Pooling → **`4×16` Hardware FC Digit Classifier** across 4 live switch-selectable digits `'8'`, `'0'`, `'1'`, `'7'`) rendered onto a `0.96"` ST7735S IPS LCD through our own SPI Master IP.
+Both custom IPs are synthesized, placed-and-routed, and **verified live on hardware** on a **Sipeed Tang Primer 25K (`GW5A-LV25MG121NES`)** board executing bit-exact `4×8×4` GEMM verification, a live **Stage 2 PIO vs Stage 3 DMA Cycle Race**, an **End-to-End 2-Layer Quantized 10-Digit (`0–9`) Neural Network** (`32×32` 4-channel `3×3` Conv2D — `36,864 MACs` in **`0.019 ms` / `52,000 FPS` @ `216.67 MHz`**, **76% live measured array utilization** → `4×4×4` Spatial Avg-Pool → **`64→10` Hardware FC Digit Classifier** achieving **`99.2%` held-out accuracy** across all 10 digits `0–9`) rendered onto the `0.96"` ST7735S IPS LCD through our own SPI Master IP, **plus a real-time Interactive PC Silicon Studio (`app/run_studio.bat`)** over the onboard **BL616 USB-C UART bridge (`C3`/`B3`, 115,200 baud, DFS-locked, ZERO PMODs unplugged!)**.
 
 > **Consolidated Specification (Rev 2.0):** All frozen Stage 1 requirements (`M1–M16`), Errata (`E1–E3`), Normative Rules (`R1–R19`), Stage 1.5/2/3 SoC architecture, Hardware PMU (`DCS` + `DCE` + Sparsity), and Silicon Sign-Off are unified cleanly in **[`docs/specs/SPECIFICATION.md`](docs/specs/SPECIFICATION.md)** and **[`docs/specs/Accelerator_Specs.pdf`](docs/specs/Accelerator_Specs.pdf)**, with full gate-by-gate sign-off in **[`docs/review/SIGN_OFF_REPORT.md`](docs/review/SIGN_OFF_REPORT.md)**.
 
@@ -127,6 +127,7 @@ The Stage 1.5 hardware demo (`fpga/stage15_rom_demo_top.v`) runs **both custom I
 | **Middle PMOD Slot** *(between caps)* | **Sipeed PMOD-LEDx8** *(active-low)* | `[0]` PASS · `[1]` FAIL · `[2]` CONV_DONE · `[3]` LCD_RDY · `[5:4]` Active Page · **`[6]` Live `216.7 MHz` Turbo Indicator** · `[7]` Heartbeat |
 | **Bottom PMOD Slot** *(next to USB-C)* | **Sipeed PMOD-BTN 4+4** *(active-low)* | `BTN0–3` Pages 1–4 · **`SW0`** Force `216.7M` Turbo ↔ Auto DFS · **`SW1`** Live `ReLU` ↔ `LeakyReLU` Sparsity Toggle · **`{SW3,SW2}`** Live Digit (`'8','0','1','7'`) for 2-Layer CNN Classifier |
 | **Dock `S1` (`H11`) / `S2` (`H10`)** | Onboard Push-Buttons | `S1` Full System Reset · `S2` Re-run both GEMM + 32×32 Conv2D live (`RUN#` increments) |
+| **Onboard USB-C (`C3`/`B3`)** | Built-In BL616 USB-UART | DFS-locked **115,200 baud 8N1** live link to **Spec2Signoff PC Studio (`app/run_studio.bat`)** — all 3 PMODs stay plugged in! (`28/28` pins locked) |
 
 ### 3.2 Interactive 4-Page LCD Interface (`fpga/st7735_lcd_ctrl.v`)
 
@@ -259,6 +260,18 @@ gw_sh.exe build_gowin.tcl
 1. In **Project → Configuration → Place & Route → Dual-Purpose Pin**, ensure **`CPU`**, **`SSPI`**, **`READY`**, and **`DONE`** are checked as regular IO (automatically set by both `.tcl` scripts).
 2. In Gowin Programmer, set **Operation** to **`External Flash Mode`** (`exFlash Erase,Program,Verify`, Generic Flash) and program `tang_primer_25k_soc.fs` (or `tang_primer_25k_demo.fs`) so the board boots standalone over USB-C using the **exact same 3-PMOD plug-in** (no rewiring needed!).
 
+### 6.4 Launch the Live Interactive PC Silicon Studio (`app/`)
+
+Draw any digit `0–9` (or upload an image), stream `1,024` bytes over the Tang Primer 25K's built-in **USB-C UART (`C3`/`B3`, 115,200 baud)** to real FPGA silicon with **all 3 PMODs still plugged in**, step cycle-by-cycle through the **9-stage Hardware Systolic Pipeline** (`Input & UART → Fill → Full 4×4 Array (8× MULTADDALU12X12) → Drain → PPU Finish → 4-Ch Conv2D Gallery → L2: 0–3 → L2: 4–9 → Result`), compare live `ReLU ↔ LeakyReLU` sparsity, and watch BOTH the PC Studio and the board's `0.96"` ST7735S LCD update simultaneously:
+
+```powershell
+# Double-click app/run_studio.bat (or run from terminal — zero pip installs required!):
+python app/studio_server.py
+```
+
+- **Zero external Python dependencies:** Uses native Windows Win32 `ctypes` serial I/O (`115,200` baud 8N1) and automatically launches in a native Edge/Chrome desktop app window (with seamless bit-exact simulator fallback when the board is disconnected).
+- **Live Silicon Specs (`tang_primer_25k_soc.fs` with Onboard UART):** `w_clk_soc = 216.749 MHz`, `w_clk_dp = 217.279 MHz`, **`0` Setup / `0` Hold / `0` MPW violations**, `4,538` Logic (`20%`), `3,909` FF (`17%`), `28/28` pins locked (`C3` TX, `B3` RX).
+
 ---
 
 ## 7. Stage 2 & Stage 3 — Complete Open-Source PicoRV32 RISC-V SoC (`rtl/soc/`, `firmware/`)
@@ -274,7 +287,7 @@ We integrated the 100% open-source **PicoRV32 (`picorv32_axi`, ISC License)** RV
 | **SPI Master #0** | `0x4001_0000` | 64 B | `axi_lite_spi_master` | Frozen Stage 1 `M16` driving 0.96" ST7735S IPS LCD @ 12.5 MHz |
 | **Stream PIO (Stage 2)** | `0x4002_0000` | 64 B | `soc_stream_pio` | Errata E3, Rules R13/R14 atomic MMIO ↔ AXI4-Stream bridge |
 | **Stream DMA (Stage 3)** | `0x4003_0000` | 64 B | `soc_stream_dma` | **LUT-only (0 DSP)** Descriptor DMA on DTCM Port B (auto `tuser`/`tlast` framing, line-rate streaming) |
-| **Board GPIO + PMU** | `0x4004_0000` | 64 B | `soc_gpio_axil` | PMOD-LEDx8 (`LED[6]` = live Turbo), PMOD-BTN 4+4 (`SW0` = live Turbo force), Dock `S2`, Cycle Timer, `PMU_CTRL` (`0x10`), `SPARSITY_CNT` (`0x14`), `TURBO_CYC_CNT` (`0x18`) |
+| **Board GPIO + PMU + UART** | `0x4004_0000` | 64 B | `soc_gpio_axil` | PMOD-LEDx8 (`LED[6]` = live Turbo), PMOD-BTN 4+4 (`SW0–SW3`), Dock `S2`, Cycle Timer, `PMU_CTRL` (`0x10`), `SPARSITY_CNT` (`0x14`), `TURBO_CYC_CNT` (`0x18`), DFS-aware 115,200-baud UART (`0x1C–0x24`, `C3`/`B3`) |
 | **SPI Master #1** | `0x4005_0000` | 64 B | `axi_lite_spi_master` | Frozen Stage 1 `M16` (2nd SPI for TF Card / Aux loopback self-test) |
 | **Unified ITCM/DTCM** | `0x8000_0000` | 32 KB | `soc_bram_axil` | True Dual-Port BSRAM (`Port A` = CPU byte-write AXI-Lite, `Port B` = Stage 3 DMA); `SLVERR` for offsets ≥ 32 KB |
 
@@ -348,8 +361,13 @@ Every single one of the `26 BSRAMs` (`16 DPB` + `10 SDPB`) and `12 DSPs` (`8 MUL
 │   │   └── accel_reg_file/                  # M11: accel_reg_file
 │   ├── spi/                                 # M13–M16: spi_fifo, spi_reg_file, spi_master_core, axi_lite_spi_master
 │   └── soc/                                 # Stage 2 & 3 Open-Source RV32I Turbo SoC (rv32i_turbo_core, picorv32, decoder, 32KB BRAM, PIO, DMA, GPIO+PMU, trap)
+├── app/
+│   ├── run_studio.bat                       # One-click Windows launcher for the Interactive Tang Primer 25K Silicon Studio
+│   ├── studio_server.py                     # Zero-pip-dependency HTTP + Win32 ctypes 115,200-baud UART bridge + bit-exact sim fallback
+│   ├── index.html                           # Dark interactive 9-stage Systolic Pipeline Visualizer + 0-9 Draw Pad + 4-Ch Edge Gallery
+│   └── fc10_weights.json                    # Quantized INT8 64->10 FC weights (99.2% held-out accuracy, matched to firmware/fc10_weights.h)
 ├── firmware/
-│   ├── start.S, link.ld, soc_regs.h, main.c # Bare-metal RV32I C firmware (Trap, PIO+IRQ, DMA Race, 2-Layer Conv2D+FC Classifier, SW0-SW3 Live UI)
+│   ├── start.S, link.ld, soc_regs.h, fc10_weights.h, main.c # Bare-metal RV32I C firmware (10-Digit 0-9 2-Layer CNN, USB-C UART server, DMA Race, LCD UI)
 │   ├── build_fw.ps1                         # RV32I firmware build script (GCC or Zig CC, 0 warnings)
 │   └── fw_b0..b3.hex, sim_b0..b3.hex        # Pre-built 32 KB byte-lane BRAM images (board & ModelSim)
 ├── fpga/

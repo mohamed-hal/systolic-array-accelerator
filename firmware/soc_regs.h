@@ -106,6 +106,9 @@
 #define PMU_CTRL           REG32(GPIO_BASE + 0x10u)
 #define SPARSITY_CNT       REG32(GPIO_BASE + 0x14u)
 #define TURBO_CYC_CNT      REG32(GPIO_BASE + 0x18u)
+#define UART_DATA          REG32(GPIO_BASE + 0x1Cu)
+#define UART_STATUS        REG32(GPIO_BASE + 0x20u)
+#define UART_DIV           REG32(GPIO_BASE + 0x24u)
 
 #define PMU_DFS_AUTO       0x0u
 #define PMU_DFS_TURBO      0x1u
@@ -113,6 +116,9 @@
 #define PMU_CTRL_CLR_CNT   (1u << 2)
 #define PMU_STAT_TURBO     (1u << 8)
 #define PMU_STAT_BUSY      (1u << 9)
+#define UART_STAT_RX_VALID (1u << 0)
+#define UART_STAT_TX_BUSY  (1u << 1)
+#define UART_DATA_RX_VALID (1u << 8)
 
 /* PicoRV32 custom IRQ mask helper (implemented in start.S) */
 extern uint32_t picorv32_maskirq(uint32_t new_mask);

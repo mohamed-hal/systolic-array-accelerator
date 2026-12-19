@@ -91,6 +91,13 @@ IO_PORT "o_lcd_sclk" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;
 IO_LOC  "o_lcd_rst_n" J5;
 IO_PORT "o_lcd_rst_n" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;
 
+// Onboard BL616 USB-C UART Bridge (Zero PMODs consumed! C3=FPGA TX, B3=FPGA RX)
+IO_LOC  "o_uart_tx" C3;
+IO_PORT "o_uart_tx" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8 BANK_VCCIO=3.3;
+
+IO_LOC  "i_uart_rx" B3;
+IO_PORT "i_uart_rx" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=OFF BANK_VCCIO=3.3;
+
 // ----------------------------------------------------------------------------
 // Gowin Native Physical Floorplan (PBlock = GROUP / GRP_LOC) — A/B Benchmarked
 //   With the 8x MULTADDALU12X12 + 4x MULT27X36 deep-pipelined DSP architecture,
