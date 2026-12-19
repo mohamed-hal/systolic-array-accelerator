@@ -22,13 +22,13 @@ create_clock -name w_clk_soc -period 4.615 -waveform {0 2.308} [get_nets {w_clk_
 create_generated_clock -name w_clk_dp -source [get_nets {w_clk_soc}] -divide_by 1 [get_nets {u_soc/u_accel/w_clk_dp}]
 
 # Asynchronous Board I/O False Paths
-set_false_path -from [get_ports {i_btn_rst i_btn_rerun i_pmod_btn_n[*] i_pmod_alt_n[*]}]
-set_false_path -to   [get_ports {o_led_ready o_led_done o_pmod_led_n[*] o_lcd_cs_n o_lcd_mosi o_lcd_dc o_lcd_sclk o_lcd_rst_n}]
+set_false_path -from [get_ports {i_btn_rst i_btn_rerun i_pmod_btn_n[*] i_pmod_alt_n[*] i_uart_rx}]
+set_false_path -to   [get_ports {o_led_ready o_led_done o_pmod_led_n[*] o_lcd_cs_n o_lcd_mosi o_lcd_dc o_lcd_sclk o_lcd_rst_n o_uart_tx}]
 
 # Verified Quasi-Static Hardware-Locked Config Registers -> PPU / Accumulator
 # (Written strictly in ST_IDLE when busy==0 & DCE w_clk_dp is frozen; constant
 #  for entire layer run; applies across both w_clk_soc and DCE-gated w_clk_dp.)
-set_multicycle_path -from [get_regs {u_soc/u_accel/u_reg_file/*quant_shift* u_soc/u_accel/u_reg_file/*quant_m0* u_soc/u_accel/u_reg_file/*act_mode* u_soc/u_accel/u_reg_file/*out_zp* u_soc/u_accel/u_reg_file/*bias_en* u_soc/u_accel/u_reg_file/*cfg_tk* u_soc/u_accel/u_reg_file/*cfg_m_rows*}] -setup -end 4
-set_multicycle_path -from [get_regs {u_soc/u_accel/u_reg_file/*quant_shift* u_soc/u_accel/u_reg_file/*quant_m0* u_soc/u_accel/u_reg_file/*act_mode* u_soc/u_accel/u_reg_file/*out_zp* u_soc/u_accel/u_reg_file/*bias_en* u_soc/u_accel/u_reg_file/*cfg_tk* u_soc/u_accel/u_reg_file/*cfg_m_rows*}] -hold -end 3
+set_multicycle_path -from [get_regs {u_soc/u_accel/u_reg_file/*quant_shift* u_soc/u_accel/u_reg_file/*quant_m0* u_soc/u_accel/u_reg_file/*act_mode* u_soc/u_accel/u_reg_file/*out_zp* u_soc/u_accel/u_reg_file/*bias_en* u_soc/u_accel/u_reg_file/*cfg_tk* u_soc/u_accel/u_reg_file/*cfg_m_rows* u_soc/u_accel/u_reg_file/*cfg_tm* u_soc/u_accel/u_reg_file/*cfg_tp*}] -setup -end 4
+set_multicycle_path -from [get_regs {u_soc/u_accel/u_reg_file/*quant_shift* u_soc/u_accel/u_reg_file/*quant_m0* u_soc/u_accel/u_reg_file/*act_mode* u_soc/u_accel/u_reg_file/*out_zp* u_soc/u_accel/u_reg_file/*bias_en* u_soc/u_accel/u_reg_file/*cfg_tk* u_soc/u_accel/u_reg_file/*cfg_m_rows* u_soc/u_accel/u_reg_file/*cfg_tm* u_soc/u_accel/u_reg_file/*cfg_tp*}] -hold -end 3
 set_multicycle_path -from [get_regs {u_soc/u_accel/u_reg_file/*quant_shift* u_soc/u_accel/u_reg_file/*quant_m0* u_soc/u_accel/u_reg_file/*act_mode* u_soc/u_accel/u_reg_file/*out_zp* u_soc/u_accel/u_reg_file/*bias_en*}] -to [get_clocks {w_clk_dp}] -setup -end 4
 set_multicycle_path -from [get_regs {u_soc/u_accel/u_reg_file/*quant_shift* u_soc/u_accel/u_reg_file/*quant_m0* u_soc/u_accel/u_reg_file/*act_mode* u_soc/u_accel/u_reg_file/*out_zp* u_soc/u_accel/u_reg_file/*bias_en*}] -to [get_clocks {w_clk_dp}] -hold -end 3

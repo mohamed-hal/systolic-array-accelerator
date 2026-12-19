@@ -63,12 +63,11 @@ set_option -use_ready_as_gpio 1
 set_option -use_done_as_gpio 1
 
 # ----------------------------------------------------------------------------
-# PHASE 1: Area-Optimized Synthesis Under Tight 216.667 MHz Envelope
-#   -opt_goal area + -map_option 1 with real 20.000 ns crystal (216.667 MHz
-#   PLLA CLKOUT0) minimizes global LUT/ALU/FF area everywhere while keeping
-#   only true critical paths tight -> 3,970 Logic (17.2%), 3,723 FF (16.0%)!
+# PHASE 1: Timing-Driven Synthesis Under 216.667 MHz Envelope (Full SoC + UART)
+#   -opt_goal timing + -map_option 1 with real 20.000 ns crystal (216.667 MHz
+#   PLLA CLKOUT0) -> 4,538 Logic (20%), 3,909 FF (17%), 28/28 locked pins!
 # ----------------------------------------------------------------------------
-set_option -opt_goal area
+set_option -opt_goal timing
 set_option -map_option 1
 set_option -resource_sharing 1
 set_option -max_fanout 100
@@ -77,16 +76,16 @@ run syn
 
 # ----------------------------------------------------------------------------
 # PHASE 2: Live 216.667 MHz On-Chip PLLA + Glitch-Free DCS (50M<->216.7M)
-#          + Hard DCE Accelerator Clock-Tree Gate Implementation
-#   Closes w_clk_soc = 217.253 MHz & w_clk_dp = 220.185 MHz (0/0/0 Setup/Hold/MPW!)
+#          + Hard DCE Accelerator Clock-Tree Gate + Onboard USB-C UART (C3/B3)
+#   Closes w_clk_soc = 216.749 MHz & w_clk_dp = 217.279 MHz (0/0/0 Setup/Hold/MPW!)
 # ----------------------------------------------------------------------------
 set_option -timing_driven 1
 set_option -place_option 2
-set_option -route_option 1
+set_option -route_option 2
 set_option -route_maxfan 40
 set_option -retiming_resource none
-set_option -clock_route_order 0
-set_option -replicate_resources 1
+set_option -clock_route_order 1
+set_option -replicate_resources 0
 set_option -bsram_simple_ce 1
 set_option -unused_pin open_drain
 set_option -gen_posp 1

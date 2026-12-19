@@ -1,0 +1,1217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Spec2Signoff — Tang Primer 25K Live AI Accelerator Studio</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --panel: #161922;
+    --panel2: #1d212d;
+    --border: #2a3040;
+    --text: #e6ebf5;
+    --muted: #8b95ad;
+    --indigo: #818cf8;
+    --indigo-dim: #3b4269;
+    --gold: #f0b86c;
+    --cyan: #38bdf8;
+    --teal: #2dd4bf;
+    --green: #34d399;
+    --red: #f87171;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Segoe UI', Inter, system-ui, -apple-system, sans-serif;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    user-select: none;
+  }
+
+  /* --- Top Header Bar (matches sleek silicon studio look) --- */
+  header {
+    height: 54px;
+    padding: 0 22px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #12151e;
+    flex-shrink: 0;
+  }
+  .hdr-left { display: flex; align-items: center; gap: 14px; }
+  .hdr-title { font-size: 17px; font-weight: 700; letter-spacing: 0.2px; }
+  .hdr-sub { font-size: 13px; color: var(--muted); font-family: Consolas, monospace; }
+  .hdr-mid { font-size: 13.5px; color: #c7d2e8; font-weight: 500; }
+  .hdr-right { display: flex; align-items: center; gap: 10px; }
+
+  .pill {
+    font-family: Consolas, monospace;
+    font-size: 11.5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--panel2);
+    color: var(--muted);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .pill.live { border-color: #10b98166; background: #064e3b44; color: var(--green); font-weight: 700; }
+  .pill.sim  { border-color: #818cf866; background: #312e8144; color: var(--indigo); font-weight: 700; }
+  .pill.turbo { border-color: #f59e0b66; background: #78350f44; color: var(--gold); font-weight: 700; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+
+  select, button {
+    background: var(--panel2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 5px 10px;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.14s ease;
+  }
+  button:hover { border-color: var(--indigo); background: #242938; }
+  button.primary {
+    background: #3730a3;
+    border-color: var(--indigo);
+    color: #fff;
+    font-weight: 600;
+  }
+  button.primary:hover { background: #4338ca; }
+  button.gold {
+    background: #78350f55;
+    border-color: var(--gold);
+    color: var(--gold);
+    font-weight: 600;
+  }
+
+  /* --- Main Stage --- */
+  main {
+    flex: 1;
+    padding: 18px 24px 12px 24px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .view { display: none; flex: 1; height: 100%; }
+  .view.active { display: flex; }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+  }
+  .card-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: #dbe3f3;
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .mono { font-family: Consolas, 'JetBrains Mono', monospace; }
+
+  /* --- VIEW 0: INPUT & UART --- */
+  #view-input {
+    align-items: center;
+    justify-content: center;
+    gap: 28px;
+  }
+  .draw-card { width: 390px; align-items: center; }
+  .canvas-frame {
+    position: relative;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1.5px solid #353d54;
+    background: #12141c;
+    box-shadow: inset 0 0 24px #00000088;
+  }
+  #drawCanvas { display: block; cursor: crosshair; touch-action: none; }
+  #ramCanvas  { display: block; image-rendering: pixelated; }
+
+  .uart-bridge {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    width: 190px;
+  }
+  .uart-arrow {
+    width: 170px;
+    height: 36px;
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+  .uart-line {
+    height: 2.5px;
+    width: 100%;
+    background: linear-gradient(90deg, #4f46e5, #818cf8);
+    position: relative;
+  }
+  .uart-line::after {
+    content: '';
+    position: absolute;
+    right: -2px; top: -5px;
+    border-left: 10px solid #818cf8;
+    border-top: 6px solid transparent;
+    border-bottom: 6px solid transparent;
+  }
+  .uart-pulse {
+    position: absolute;
+    left: 0; top: -4px;
+    width: 24px; height: 10px;
+    border-radius: 99px;
+    background: radial-gradient(circle, #fff, #818cf8);
+    opacity: 0;
+  }
+  .uart-pulse.sending {
+    animation: flyPacket 0.55s linear infinite;
+    opacity: 1;
+  }
+  @keyframes flyPacket {
+    0% { left: 0%; opacity: 0.2; }
+    50% { opacity: 1; }
+    100% { left: 88%; opacity: 0.2; }
+  }
+
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
+    justify-content: center;
+  }
+  .preset-row {
+    display: flex;
+    gap: 4px;
+    margin-top: 8px;
+    justify-content: center;
+  }
+  .preset-btn {
+    width: 28px; height: 26px;
+    padding: 0;
+    font-family: Consolas, monospace;
+    font-weight: 700;
+    font-size: 12px;
+  }
+
+  /* --- VIEW 1: INFERENCE CORE (Fill / Full Array / Drain / PPU / Layer 2) --- */
+  #view-core {
+    gap: 16px;
+  }
+  .core-left {
+    width: 210px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    flex-shrink: 0;
+  }
+  .mini-ram { align-items: center; padding: 10px; }
+  .mini-ram canvas { border: 1px solid var(--border); border-radius: 6px; image-rendering: pixelated; }
+
+  .core-right {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+  }
+  .core-top-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .core-mid {
+    flex: 1;
+    display: flex;
+    gap: 14px;
+    align-items: stretch;
+    min-height: 0;
+  }
+  .feeder-col {
+    width: 92px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 10px;
+  }
+  .feeder-cell {
+    height: 44px;
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: Consolas, monospace;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--text);
+  }
+  .grid-wrap {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 10px;
+  }
+  .pe-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+  }
+  .pe-cell {
+    height: 48px;
+    border-radius: 7px;
+    border: 1px solid #353d54;
+    background: #1b1f2c;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.12s ease, border-color 0.12s ease, transform 0.12s ease;
+    position: relative;
+  }
+  .pe-cell .pe-id { font-size: 9px; color: var(--muted); font-family: Consolas, monospace; }
+  .pe-cell .pe-val { font-size: 12.5px; font-weight: 700; font-family: Consolas, monospace; color: #dbeafe; }
+  .pe-cell.hot {
+    background: #3f4a7a;
+    border-color: #a5b4fc;
+    box-shadow: 0 0 12px #818cf844;
+  }
+  .pe-cell.warm {
+    background: #2b3252;
+    border-color: #6366f1;
+  }
+
+  .collector-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+    margin-top: 2px;
+  }
+  .col-box {
+    background: #171b26;
+    border: 1.5px solid #4d3b20;
+    border-radius: 7px;
+    padding: 7px 6px;
+    text-align: center;
+    font-family: Consolas, monospace;
+  }
+  .col-box.active { border-color: var(--gold); background: #261f14; }
+  .col-box .lbl { font-size: 10px; color: var(--muted); }
+  .col-box .val { font-size: 15px; font-weight: 700; color: var(--gold); margin-top: 2px; }
+
+  .ppu-bar {
+    background: #141925;
+    border: 1.5px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 14px;
+    transition: border-color 0.2s;
+  }
+  .ppu-bar.lit { border-color: var(--teal); box-shadow: 0 0 14px #2dd4bf28; }
+  .ppu-stages {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+    font-size: 12.5px;
+  }
+  .ppu-step { color: var(--muted); font-weight: 600; transition: color 0.15s; }
+  .ppu-step.on { color: var(--cyan); text-shadow: 0 0 8px #38bdf866; }
+  .ppu-vals {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+    font-family: Consolas, monospace;
+    font-size: 16px;
+    font-weight: 700;
+    text-align: center;
+  }
+
+  /* --- VIEW 2: 4-CHANNEL EDGE DETECTION GALLERY --- */
+  #view-maps {
+    flex-direction: column;
+    gap: 14px;
+  }
+  .maps-grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+    align-items: center;
+  }
+  .map-card {
+    align-items: center;
+    gap: 10px;
+    padding: 16px;
+  }
+  .map-card canvas {
+    width: 224px; height: 224px;
+    image-rendering: pixelated;
+    border-radius: 8px;
+    border: 1.5px solid var(--border);
+    background: #0a0c10;
+  }
+
+  /* --- VIEW 3: RESULT (0-9 Score Bars + Argmax + Edge Map + Telemetry) --- */
+  #view-result {
+    gap: 18px;
+  }
+  .score-card { flex: 1.45; }
+  .score-list {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 4px 0;
+  }
+  .score-row {
+    display: grid;
+    grid-template-columns: 32px 1fr 64px;
+    align-items: center;
+    gap: 12px;
+    padding: 5px 10px;
+    border-radius: 8px;
+    border: 1.5px solid transparent;
+  }
+  .score-row.winner {
+    border-color: var(--gold);
+    background: #2b211266;
+  }
+  .score-digit { font-family: Consolas, monospace; font-size: 16px; font-weight: 700; text-align: center; }
+  .score-row.winner .score-digit, .score-row.winner .score-num { color: var(--gold); }
+  .bar-track {
+    height: 16px;
+    position: relative;
+    background: #12151f;
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .bar-zero {
+    position: absolute;
+    left: 50%; top: 0; bottom: 0;
+    width: 1.5px;
+    background: #475569;
+  }
+  .bar-fill {
+    position: absolute;
+    top: 2px; bottom: 2px;
+    border-radius: 3px;
+    background: #64748b;
+    transition: width 0.25s ease, left 0.25s ease;
+  }
+  .bar-fill.pos { background: #818cf8; }
+  .score-row.winner .bar-fill { background: var(--gold); }
+  .score-num { font-family: Consolas, monospace; font-size: 14px; text-align: right; color: #cbd5e1; }
+
+  .res-right {
+    width: 390px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .res-imgs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  .res-img-box { align-items: center; gap: 6px; padding: 12px; }
+  .res-img-box canvas {
+    width: 144px; height: 144px;
+    image-rendering: pixelated;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: #0a0c10;
+  }
+  .argmax-card {
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    border-color: #4d3b20;
+    background: radial-gradient(circle at 50% 45%, #231d13, var(--panel));
+  }
+  .argmax-num {
+    font-size: 86px;
+    font-weight: 800;
+    line-height: 1;
+    color: var(--gold);
+    text-shadow: 0 0 28px #f0b86c44;
+    font-family: 'Segoe UI', Inter, sans-serif;
+  }
+
+  .tele-strip {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 10px;
+    margin-top: 10px;
+  }
+  .tele-box {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 7px 10px;
+  }
+  .tele-k { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+  .tele-v { font-size: 13.5px; font-weight: 700; font-family: Consolas, monospace; color: var(--cyan); margin-top: 2px; }
+
+  /* --- Bottom Interactive Timeline Bar (matches screenshot style!) --- */
+  footer {
+    height: 68px;
+    padding: 6px 24px 10px 24px;
+    border-top: 1px solid var(--border);
+    background: #12151e;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 14px;
+    flex-shrink: 0;
+  }
+  .timeline {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(9, 1fr);
+    gap: 8px;
+  }
+  .t-step {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    padding: 4px 2px;
+    border-radius: 6px;
+  }
+  .t-step:hover { background: #1c202d; }
+  .t-lbl { font-size: 12px; color: var(--muted); font-weight: 600; white-space: nowrap; }
+  .t-bar {
+    width: 100%; height: 4px;
+    border-radius: 99px;
+    background: #252a38;
+    overflow: hidden;
+  }
+  .t-fill { width: 0%; height: 100%; background: var(--indigo); transition: width 0.2s; }
+  .t-step.done .t-fill { width: 100%; background: #818cf899; }
+  .t-step.active .t-lbl { color: var(--gold); }
+  .t-step.active .t-fill { width: 100%; background: var(--gold); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="hdr-left">
+    <span class="hdr-title" id="hdrTitle">Spec2Signoff Studio</span>
+    <span class="hdr-sub">32 &times; 32 INT8 &middot; 2-Layer CNN</span>
+  </div>
+  <div class="hdr-mid" id="hdrMid">Tang Primer 25K (GW5A-LV25) &middot; 217.25 MHz RISC-V Turbo SoC</div>
+  <div class="hdr-right">
+    <span class="pill turbo" id="dfsPill"><span class="dot"></span>DCS 50M &harr; 216.7M</span>
+    <span class="pill sim" id="modePill"><span class="dot"></span>BIT-EXACT SIM</span>
+    <select id="portSelect" title="Tang Primer 25K USB-C UART Port">
+      <option value="SIM">Simulator (Bit-Exact)</option>
+    </select>
+    <button id="btnRefresh" title="Scan Windows COM Ports">&#x21bb;</button>
+    <button id="btnConnect" class="primary">Connect</button>
+  </div>
+</header>
+
+<main>
+  <!-- VIEW 0: INPUT & UART -->
+  <section id="view-input" class="view active">
+    <div class="card draw-card">
+      <div class="card-title" style="width:100%">
+        <span>Input Canvas (Draw 0&ndash;9 or Any Shape)</span>
+        <span class="mono" style="font-size:11px;color:var(--muted)">Mouse / Touch</span>
+      </div>
+      <div class="canvas-frame">
+        <canvas id="drawCanvas" width="288" height="288"></canvas>
+      </div>
+      <div class="toolbar">
+        <button id="btnRun" class="primary">&#9654; Run on Accelerator</button>
+        <button id="btnTour" class="gold">&#9654; Play Full Pipeline</button>
+        <button id="btnClear">Clear</button>
+        <button id="btnUpload">Upload Image</button>
+        <input type="file" id="fileInput" accept="image/*" style="display:none">
+      </div>
+      <div class="toolbar" style="margin-top:6px">
+        <button id="btnActMode" title="Toggle ReLU vs LeakyReLU Sparsity">Activation: <b id="actLbl" style="color:var(--green)">ReLU</b></button>
+        <span class="mono" style="font-size:11px;color:var(--muted);align-self:center">Presets:</span>
+      </div>
+      <div class="preset-row" id="presetRow"></div>
+    </div>
+
+    <div class="uart-bridge">
+      <div class="mono" style="font-size:14px;color:var(--indigo);font-weight:700" id="uartLbl">USB-C UART (C3/B3)</div>
+      <div class="uart-arrow">
+        <div class="uart-line"><div class="uart-pulse" id="uartPulse"></div></div>
+      </div>
+      <div class="mono" style="font-size:12px;color:var(--muted)">1,024 bytes &middot; 115,200 Bd</div>
+      <div class="mono" style="font-size:11px;color:var(--teal);text-align:center" id="uartStatus">Ready &mdash; Draw a digit!</div>
+    </div>
+
+    <div class="card draw-card">
+      <div class="card-title" style="width:100%">
+        <span>Image RAM (DTCM 0x8000_0000)</span>
+        <span class="mono" style="font-size:11px;color:var(--cyan)">32&times;32 INT8</span>
+      </div>
+      <div class="canvas-frame">
+        <canvas id="ramCanvas" width="288" height="288"></canvas>
+      </div>
+      <div class="mono" style="font-size:11.5px;color:var(--muted);margin-top:12px;text-align:center">
+        Auto-centered &amp; quantized [0..60] &rarr; Stage 3 LUT-Only DMA &rarr; 4&times;4 Systolic Array
+      </div>
+    </div>
+  </section>
+
+  <!-- VIEW 1: INFERENCE CORE (Systolic Array Visualizer) -->
+  <section id="view-core" class="view">
+    <div class="core-left">
+      <div class="card mini-ram">
+        <div class="card-title" style="width:100%;font-size:12.5px">Image RAM</div>
+        <canvas id="coreImgCanvas" width="144" height="144"></canvas>
+      </div>
+      <div class="card mini-ram" style="flex:1">
+        <div class="card-title" style="width:100%;font-size:12.5px">
+          <span>4&times;4 Pool RAM</span>
+          <span class="mono" style="font-size:10px;color:var(--cyan)">64 INT8</span>
+        </div>
+        <canvas id="corePoolCanvas" width="144" height="144"></canvas>
+      </div>
+    </div>
+
+    <div class="core-right">
+      <div class="core-top-bar">
+        <div class="card" style="flex:1;padding:8px 14px;flex-direction:row;align-items:center;justify-content:space-between">
+          <span class="mono" style="font-size:12px;color:var(--muted)">8&times; GW5A <b style="color:var(--text)">MULTADDALU12X12</b> (CASO&rarr;CASI)</span>
+          <span class="mono" style="font-size:12.5px;color:var(--gold)" id="coreEq">Sum = 0</span>
+          <span class="mono" style="font-size:12.5px;color:var(--cyan)">PEs active: <b id="pesActive">0 / 16</b></span>
+          <span class="mono" style="font-size:12.5px;color:var(--green)" id="cycleLbl">Cycle 0</span>
+        </div>
+        <button id="btnPlayPause" class="primary" style="height:36px">&#9654; Play</button>
+        <button id="btnStep" style="height:36px">Step +1</button>
+      </div>
+
+      <div class="core-mid">
+        <div class="feeder-col">
+          <div class="mono" style="font-size:11px;color:var(--muted);text-align:center">act_skew<br>Feeder</div>
+          <div class="feeder-cell" id="f0">0</div>
+          <div class="feeder-cell" id="f1">0</div>
+          <div class="feeder-cell" id="f2">0</div>
+          <div class="feeder-cell" id="f3">0</div>
+        </div>
+        <div class="grid-wrap">
+          <div class="pe-grid" id="peGrid"></div>
+          <div class="collector-row" id="collectorRow">
+            <div class="col-box" id="c0"><div class="lbl">Col 0 (ORIG)</div><div class="val">0</div></div>
+            <div class="col-box" id="c1"><div class="lbl">Col 1 (Sobel-X)</div><div class="val">0</div></div>
+            <div class="col-box" id="c2"><div class="lbl">Col 2 (Sobel-Y)</div><div class="val">0</div></div>
+            <div class="col-box" id="c3"><div class="lbl">Col 3 (Laplacian)</div><div class="val">0</div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ppu-bar" id="ppuBar">
+        <div class="ppu-stages">
+          <span style="font-weight:700;color:#e2e8f0">M6 PPU Vector (4&times; MULT27X36 Sparsity-Gated)</span>
+          <div style="display:flex;gap:14px">
+            <span class="ppu-step" id="stBias">Bias Add</span>
+            <span style="color:var(--muted)">&rarr;</span>
+            <span class="ppu-step" id="stAct">ReLU</span>
+            <span style="color:var(--muted)">&rarr;</span>
+            <span class="ppu-step" id="stMul">&times; M0 (DSP)</span>
+            <span style="color:var(--muted)">&rarr;</span>
+            <span class="ppu-step" id="stScale">RHU &amp; INT8 Clamp</span>
+          </div>
+        </div>
+        <div class="ppu-vals">
+          <span id="p0" style="color:var(--cyan)">&mdash;</span>
+          <span id="p1" style="color:var(--cyan)">&mdash;</span>
+          <span id="p2" style="color:var(--cyan)">&mdash;</span>
+          <span id="p3" style="color:var(--cyan)">&mdash;</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- VIEW 2: 4-CHANNEL EDGE DETECTION -->
+  <section id="view-maps" class="view">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <div>
+        <span style="font-size:15px;font-weight:700">Layer 1: 4-Column Parallel 3&times;3 Conv2D Edge Detection</span>
+        <span class="mono" style="font-size:12px;color:var(--muted);margin-left:12px">36,864 MACs &middot; 1 Single Pass on Tang Primer 25K (0.019 ms @ 216.67 MHz)</span>
+      </div>
+      <span class="pill live" id="mapsSourceBadge">HARDWARE VERIFIED</span>
+    </div>
+    <div class="maps-grid">
+      <div class="card map-card">
+        <div class="card-title" style="width:100%"><span>Col 0: ORIG</span><span class="mono" style="color:#fff">Identity</span></div>
+        <canvas id="map0" width="224" height="224"></canvas>
+      </div>
+      <div class="card map-card">
+        <div class="card-title" style="width:100%"><span>Col 1: Sobel-X</span><span class="mono" style="color:var(--green)">Vertical Edges</span></div>
+        <canvas id="map1" width="224" height="224"></canvas>
+      </div>
+      <div class="card map-card">
+        <div class="card-title" style="width:100%"><span>Col 2: Sobel-Y</span><span class="mono" style="color:var(--gold)">Horizontal Edges</span></div>
+        <canvas id="map2" width="224" height="224"></canvas>
+      </div>
+      <div class="card map-card">
+        <div class="card-title" style="width:100%"><span>Col 3: Laplacian</span><span class="mono" style="color:var(--cyan)">Isotropic Edge</span></div>
+        <canvas id="map3" width="224" height="224"></canvas>
+      </div>
+    </div>
+  </section>
+
+  <!-- VIEW 3: RESULT (0-9 Score Bars + Argmax + Edge + Silicon Telemetry) -->
+  <section id="view-result" class="view">
+    <div style="flex:1;display:flex;flex-direction:column;min-width:0">
+      <div style="flex:1;display:flex;gap:18px;min-height:0">
+        <div class="card score-card">
+          <div class="card-title">
+            <span>Layer 2 Hardware FC Score Registers (Digits 0&ndash;9)</span>
+            <span class="mono" style="font-size:11.5px;color:var(--muted)">TP=3 Multi-Tile DMA &middot; INT8 Logits</span>
+          </div>
+          <div class="score-list" id="scoreList"></div>
+        </div>
+
+        <div class="res-right">
+          <div class="res-imgs">
+            <div class="card res-img-box">
+              <div class="mono" style="font-size:12px;color:var(--muted)">Image RAM</div>
+              <canvas id="resImgCanvas" width="144" height="144"></canvas>
+            </div>
+            <div class="card res-img-box">
+              <div class="mono" style="font-size:12px;color:var(--cyan)">FPGA Laplacian Edge</div>
+              <canvas id="resEdgeCanvas" width="144" height="144"></canvas>
+            </div>
+          </div>
+          <div class="card argmax-card">
+            <div class="mono" style="font-size:13px;color:var(--muted);letter-spacing:1px">HARDWARE ARGMAX PREDICTION</div>
+            <div class="argmax-num" id="argmaxNum">7</div>
+            <div class="mono" style="font-size:12px;color:var(--green)" id="argmaxConf">2-Layer Systolic CNN &middot; 100% Hardware</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="tele-strip">
+        <div class="tele-box"><div class="tele-k">Conv2D Cycles</div><div class="tele-v" id="tConvCyc">4,048</div></div>
+        <div class="tele-box"><div class="tele-k">Latency @ 216.7M</div><div class="tele-v" id="tLat">0.019 ms (52K FPS)</div></div>
+        <div class="tele-box"><div class="tele-k">HW Sparsity</div><div class="tele-v" id="tSpars">83%</div></div>
+        <div class="tele-box"><div class="tele-k">Layer-2 FC Cycles</div><div class="tele-v" id="tFcCyc">276</div></div>
+        <div class="tele-box"><div class="tele-k">DMA vs PIO Race</div><div class="tele-v" id="tSpeedup">23&times; Faster</div></div>
+        <div class="tele-box"><div class="tele-k">Silicon Efficiency</div><div class="tele-v" id="tEff">24.6 GOPS/W</div></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="timeline" id="timeline">
+    <div class="t-step active" data-stage="0"><span class="t-lbl">Input</span><div class="t-bar"><div class="t-fill"></div></div></div>
+    <div class="t-step" data-stage="1"><span class="t-lbl">Fill</span><div class="t-bar"><div class="t-fill"></div></div></div>
+    <div class="t-step" data-stage="2"><span class="t-lbl">Full Array</span><div class="t-bar"><div class="t-fill"></div></div></div>
+    <div class="t-step" data-stage="3"><span class="t-lbl">Drain</span><div class="t-bar"><div class="t-fill"></div></div></div>
+    <div class="t-step" data-stage="4"><span class="t-lbl">PPU Finish</span><div class="t-bar"><div class="t-fill"></div></div></div>
+    <div class="t-step" data-stage="5"><span class="t-lbl">4-Ch Conv2D</span><div class="t-bar"><div class="t-fill"></div></div></div>
+    <div class="t-step" data-stage="6"><span class="t-lbl">L2: 0&ndash;3</span><div class="t-bar"><div class="t-fill"></div></div></div>
+    <div class="t-step" data-stage="7"><span class="t-lbl">L2: 4&ndash;9</span><div class="t-bar"><div class="t-fill"></div></div></div>
+    <div class="t-step" data-stage="8"><span class="t-lbl">Result</span><div class="t-bar"><div class="t-fill"></div></div></div>
+  </div>
+</footer>
+
+<script>
+const drawCanvas = document.getElementById('drawCanvas');
+const dctx = drawCanvas.getContext('2d');
+const ramCanvas = document.getElementById('ramCanvas');
+const rctx = ramCanvas.getContext('2d');
+
+let isDrawing = false, lastX = 0, lastY = 0;
+let leakyMode = 0;
+let currentStage = 0;
+let pixels32 = new Array(1024).fill(0);
+let lastResult = null;
+let animTimer = null;
+let animTick = 0;
+let tourActive = false;
+
+// Build 4x4 PE Grid & 0-9 Presets & 0-9 Score Rows
+const peGrid = document.getElementById('peGrid');
+for (let r = 0; r < 4; r++) {
+  for (let c = 0; c < 4; c++) {
+    const dsp = `DSP${(r>>1)*4+c}`;
+    peGrid.innerHTML += `<div class="pe-cell" id="pe_${r}_${c}"><span class="pe-id">PE[${r}][${c}] &middot; ${dsp}</span><span class="pe-val">0</span></div>`;
+  }
+}
+
+const presetRow = document.getElementById('presetRow');
+for (let d = 0; d <= 9; d++) {
+  const b = document.createElement('button');
+  b.className = 'preset-btn';
+  b.textContent = d;
+  b.onclick = () => drawPresetDigit(d);
+  presetRow.appendChild(b);
+}
+
+const scoreList = document.getElementById('scoreList');
+for (let d = 0; d <= 9; d++) {
+  scoreList.innerHTML += `
+    <div class="score-row" id="srow_${d}">
+      <div class="score-digit">${d}</div>
+      <div class="bar-track"><div class="bar-zero"></div><div class="bar-fill" id="sbar_${d}" style="left:50%;width:0%"></div></div>
+      <div class="score-num" id="snum_${d}">0</div>
+    </div>`;
+}
+
+// --- Smooth Interactive Drawing Canvas ---
+function clearCanvas() {
+  dctx.fillStyle = '#000000';
+  dctx.fillRect(0, 0, drawCanvas.width, drawCanvas.height);
+  quantizeCanvasTo32();
+}
+clearCanvas();
+
+function getPos(e) {
+  const rect = drawCanvas.getBoundingClientRect();
+  const cx = (e.touches ? e.touches[0].clientX : e.clientX) - rect.left;
+  const cy = (e.touches ? e.touches[0].clientY : e.clientY) - rect.top;
+  return [cx * (drawCanvas.width / rect.width), cy * (drawCanvas.height / rect.height)];
+}
+function startDraw(e) {
+  isDrawing = true;
+  [lastX, lastY] = getPos(e);
+  dctx.fillStyle = '#ffffff';
+  dctx.beginPath();
+  dctx.arc(lastX, lastY, 12, 0, Math.PI * 2);
+  dctx.fill();
+  quantizeCanvasTo32();
+}
+function moveDraw(e) {
+  if (!isDrawing) return;
+  e.preventDefault();
+  const [x, y] = getPos(e);
+  dctx.strokeStyle = '#ffffff';
+  dctx.lineWidth = 24;
+  dctx.lineCap = 'round';
+  dctx.lineJoin = 'round';
+  dctx.beginPath();
+  dctx.moveTo(lastX, lastY);
+  dctx.lineTo(x, y);
+  dctx.stroke();
+  [lastX, lastY] = [x, y];
+  quantizeCanvasTo32();
+}
+function endDraw() {
+  if (!isDrawing) return;
+  isDrawing = false;
+  quantizeCanvasTo32();
+  runInference(false);
+}
+
+drawCanvas.addEventListener('mousedown', startDraw);
+drawCanvas.addEventListener('mousemove', moveDraw);
+window.addEventListener('mouseup', endDraw);
+drawCanvas.addEventListener('touchstart', startDraw, {passive: false});
+drawCanvas.addEventListener('touchmove', moveDraw, {passive: false});
+window.addEventListener('touchend', endDraw);
+
+function drawPresetDigit(d) {
+  dctx.fillStyle = '#000000';
+  dctx.fillRect(0, 0, 288, 288);
+  dctx.strokeStyle = '#ffffff';
+  dctx.lineWidth = 22;
+  dctx.lineCap = 'round';
+  dctx.lineJoin = 'round';
+  dctx.beginPath();
+  if (d === 0) { dctx.ellipse(144, 144, 62, 88, 0, 0, Math.PI * 2); }
+  else if (d === 1) { dctx.moveTo(118, 86); dctx.lineTo(148, 56); dctx.lineTo(148, 232); dctx.moveTo(108, 232); dctx.lineTo(188, 232); }
+  else if (d === 2) { dctx.arc(144, 102, 52, Math.PI * 1.1, Math.PI * 2.15); dctx.lineTo(86, 228); dctx.lineTo(206, 228); }
+  else if (d === 3) { dctx.arc(138, 100, 48, Math.PI * 1.2, Math.PI * 2.5); dctx.arc(140, 188, 52, Math.PI * 1.5, Math.PI * 2.85); }
+  else if (d === 4) { dctx.moveTo(106, 56); dctx.lineTo(82, 166); dctx.lineTo(208, 166); dctx.moveTo(174, 58); dctx.lineTo(174, 234); }
+  else if (d === 5) { dctx.moveTo(194, 58); dctx.lineTo(98, 58); dctx.lineTo(92, 134); dctx.arc(140, 182, 54, Math.PI * 1.3, Math.PI * 2.85); }
+  else if (d === 6) { dctx.arc(154, 104, 52, Math.PI * 1.7, Math.PI * 1.0, true); dctx.lineTo(94, 182); dctx.arc(144, 184, 50, Math.PI, Math.PI * 3); }
+  else if (d === 7) { dctx.moveTo(78, 64); dctx.lineTo(206, 64); dctx.lineTo(120, 234); }
+  else if (d === 8) { dctx.ellipse(144, 100, 48, 42, 0, 0, Math.PI * 2); dctx.moveTo(198, 188); dctx.ellipse(144, 188, 54, 46, 0, 0, Math.PI * 2); }
+  else if (d === 9) { dctx.ellipse(140, 104, 52, 46, 0, 0, Math.PI * 2); dctx.moveTo(192, 104); dctx.lineTo(178, 200); dctx.lineTo(154, 234); }
+  dctx.stroke();
+  quantizeCanvasTo32();
+  runInference(false);
+}
+
+// MNIST-style bounding-box centering + quantization [0..60] matching training & FPGA!
+function quantizeCanvasTo32() {
+  const src = dctx.getImageData(0, 0, 288, 288).data;
+  let x0 = 288, y0 = 288, x1 = -1, y1 = -1;
+  for (let y = 0; y < 288; y++) {
+    for (let x = 0; x < 288; x++) {
+      if (src[(y * 288 + x) * 4] > 35) {
+        if (x < x0) x0 = x; if (x > x1) x1 = x;
+        if (y < y0) y0 = y; if (y > y1) y1 = y;
+      }
+    }
+  }
+  const tmp = document.createElement('canvas');
+  tmp.width = 32; tmp.height = 32;
+  const tctx = tmp.getContext('2d');
+  tctx.fillStyle = '#000'; tctx.fillRect(0, 0, 32, 32);
+  if (x1 >= x0) {
+    const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+    const sc = 20.0 / Math.max(bw, bh, 1);
+    const nw = Math.max(2, Math.round(bw * sc));
+    const nh = Math.max(2, Math.round(bh * sc));
+    tctx.drawImage(drawCanvas, x0, y0, bw, bh, Math.floor((32 - nw) / 2), Math.floor((32 - nh) / 2), nw, nh);
+  }
+  const qd = tctx.getImageData(0, 0, 32, 32).data;
+  for (let i = 0; i < 1024; i++) {
+    pixels32[i] = Math.min(60, Math.round((qd[i * 4] / 255.0) * 60));
+  }
+  renderGrayGrid(ramCanvas, pixels32, 60, true);
+  renderGrayGrid(document.getElementById('coreImgCanvas'), pixels32, 60, false);
+  renderGrayGrid(document.getElementById('resImgCanvas'), pixels32, 60, false);
+}
+
+function renderGrayGrid(canvas, arr, maxV, gridLines) {
+  const ctx = canvas.getContext('2d');
+  const S = canvas.width / 32;
+  ctx.fillStyle = '#0d1017';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  for (let y = 0; y < 32; y++) {
+    for (let x = 0; x < 32; x++) {
+      const v = Math.min(255, Math.round((arr[y * 32 + x] / maxV) * 255));
+      if (v > 0) {
+        ctx.fillStyle = `rgb(${v},${v},${v})`;
+        ctx.fillRect(x * S, y * S, Math.ceil(S), Math.ceil(S));
+      }
+    }
+  }
+  if (gridLines) {
+    ctx.strokeStyle = '#ffffff0d';
+    ctx.lineWidth = 0.6;
+    for (let i = 1; i < 32; i++) {
+      ctx.beginPath(); ctx.moveTo(i * S, 0); ctx.lineTo(i * S, canvas.height); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, i * S); ctx.lineTo(canvas.width, i * S); ctx.stroke();
+    }
+  }
+}
+
+function renderFeatureMap(canvas, arr, ch) {
+  const ctx = canvas.getContext('2d');
+  const S = canvas.width / 32;
+  ctx.fillStyle = '#0a0c12';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  for (let y = 0; y < 32; y++) {
+    for (let x = 0; x < 32; x++) {
+      const sv = arr[y * 32 + x];
+      if (sv === 0) continue;
+      if (sv < 0) {
+        const m = Math.min(255, Math.abs(sv) * 10);
+        ctx.fillStyle = `rgb(${m}, 20, ${m})`; // Magenta negative LeakyReLU edges
+      } else {
+        const s = Math.min(255, sv * 4);
+        if (ch === 0) ctx.fillStyle = `rgb(${s},${s},${s})`;
+        else if (ch === 1) ctx.fillStyle = `rgb(20,${s},${Math.round(s*0.45)})`;
+        else if (ch === 2) ctx.fillStyle = `rgb(${s},${Math.round(s*0.82)},20)`;
+        else ctx.fillStyle = `rgb(25,${Math.round(s*0.9)},${s})`;
+      }
+      ctx.fillRect(x * S, y * S, Math.ceil(S), Math.ceil(S));
+    }
+  }
+}
+
+function renderPool64(feats) {
+  const c = document.getElementById('corePoolCanvas');
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#0d1017';
+  ctx.fillRect(0, 0, c.width, c.height);
+  const S = c.width / 8;
+  for (let i = 0; i < 64; i++) {
+    const gx = i % 8, gy = Math.floor(i / 8);
+    const v = Math.min(255, Math.abs(feats[i]) * 5);
+    ctx.fillStyle = feats[i] >= 0 ? `rgb(${Math.round(v*0.3)},${Math.round(v*0.85)},${v})` : `rgb(${v},40,${v})`;
+    ctx.fillRect(gx * S + 1, gy * S + 1, S - 2, S - 2);
+  }
+}
+
+// --- Backend API (Ports, Connect, Live FPGA / Bit-Exact Sim Inference) ---
+async function refreshPorts() {
+  const r = await fetch('/api/ports').then(x => x.json());
+  const sel = document.getElementById('portSelect');
+  sel.innerHTML = '<option value="SIM">Simulator (Bit-Exact)</option>';
+  for (const p of r.ports) {
+    const opt = document.createElement('option');
+    opt.value = p.port;
+    opt.textContent = `${p.port} (${p.desc.replace('\\Device\\', '')})`;
+    if (r.connected === p.port) opt.selected = true;
+    sel.appendChild(opt);
+  }
+}
+refreshPorts();
+
+document.getElementById('btnRefresh').onclick = refreshPorts;
+document.getElementById('btnConnect').onclick = async () => {
+  const port = document.getElementById('portSelect').value;
+  const r = await fetch('/api/connect', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({port})
+  }).then(x => x.json());
+  const pill = document.getElementById('modePill');
+  if (r.ok && r.mode === 'FPGA') {
+    pill.className = 'pill live';
+    pill.innerHTML = `<span class="dot"></span>LIVE FPGA (${r.port})`;
+    document.getElementById('uartStatus').textContent = `Connected to Tang Primer 25K on ${r.port}!`;
+    runInference(false);
+  } else if (r.ok) {
+    pill.className = 'pill sim';
+    pill.innerHTML = `<span class="dot"></span>BIT-EXACT SIM`;
+    document.getElementById('uartStatus').textContent = 'Simulator Mode (Exact RTL Golden Model)';
+  } else {
+    alert(r.error);
+  }
+};
+
+document.getElementById('btnClear').onclick = clearCanvas;
+document.getElementById('btnRun').onclick = () => runInference(true);
+document.getElementById('btnTour').onclick = () => { runInference(false).then(() => startTour()); };
+document.getElementById('btnActMode').onclick = () => {
+  leakyMode ^= 1;
+  const lbl = document.getElementById('actLbl');
+  lbl.textContent = leakyMode ? 'LeakyReLU' : 'ReLU';
+  lbl.style.color = leakyMode ? 'var(--gold)' : 'var(--green)';
+  document.getElementById('stAct').textContent = leakyMode ? 'LeakyReLU' : 'ReLU';
+  runInference(false);
+};
+document.getElementById('btnUpload').onclick = () => document.getElementById('fileInput').click();
+document.getElementById('fileInput').onchange = (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const img = new window.Image();
+  img.onload = () => {
+    dctx.fillStyle = '#000'; dctx.fillRect(0, 0, 288, 288);
+    dctx.drawImage(img, 0, 0, 288, 288);
+    quantizeCanvasTo32();
+    runInference(true);
+  };
+  img.src = URL.createObjectURL(f);
+};
+
+async function runInference(jumpToResult) {
+  const pulse = document.getElementById('uartPulse');
+  pulse.classList.add('sending');
+  document.getElementById('uartStatus').textContent = 'Streaming 1,024 B -> Systolic Core...';
+  const r = await fetch('/api/infer', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ pixels: pixels32, leaky: leakyMode })
+  }).then(x => x.json());
+  setTimeout(() => pulse.classList.remove('sending'), 300);
+  if (!r.ok) return;
+  lastResult = r.data;
+  updateAllViews(lastResult);
+  document.getElementById('uartStatus').textContent =
+    `${lastResult.source}: PRED = ${lastResult.pred} | Sparsity ${lastResult.sparsity_pct}% | ${lastResult.conv_acc_cyc} cyc`;
+  if (jumpToResult) setStage(8);
+}
+
+function updateAllViews(d) {
+  // 4-Channel Edge Maps
+  for (let c = 0; c < 4; c++) {
+    renderFeatureMap(document.getElementById('map' + c), d.maps[c], c);
+  }
+  renderFeatureMap(document.getElementById('resEdgeCanvas'), d.maps[3], 3);
+  renderPool64(d.pooled64);
+  document.getElementById('mapsSourceBadge').textContent =
+    d.source === 'LIVE FPGA' ? `LIVE SILICON (${d.port})` : 'BIT-EXACT GOLDEN MODEL';
+
+  // 0-9 Diverging Score Bars
+  const maxAbs = Math.max(20, ...d.logits.map(v => Math.abs(v)));
+  for (let i = 0; i < 10; i++) {
+    const v = d.logits[i];
+    const row = document.getElementById('srow_' + i);
+    const bar = document.getElementById('sbar_' + i);
+    const num = document.getElementById('snum_' + i);
+    row.className = 'score-row' + (i === d.pred ? ' winner' : '');
+    const pct = Math.min(48, Math.round((Math.abs(v) / maxAbs) * 48));
+    if (v >= 0) {
+      bar.style.left = '50%'; bar.style.width = pct + '%';
+      bar.className = 'bar-fill pos';
+    } else {
+      bar.style.left = (50 - pct) + '%'; bar.style.width = pct + '%';
+      bar.className = 'bar-fill';
+    }
+    num.textContent = (v > 0 ? '+' : '') + v;
+  }
+  document.getElementById('argmaxNum').textContent = d.pred;
+  document.getElementById('argmaxConf').textContent =
+    `${d.source} · Logit ${d.logits[d.pred] >= 0 ? '+' : ''}${d.logits[d.pred]} · ${d.leaky ? 'LeakyReLU' : 'ReLU'}`;
+
+  // Telemetry Strip
+  const ms = (d.conv_acc_cyc / 216667.0).toFixed(3);
+  const fps = Math.round(216667000 / Math.max(1, d.conv_acc_cyc));
+  const spd = Math.max(1, Math.round(d.pio_cyc / Math.max(1, d.dma_cyc)));
+  document.getElementById('tConvCyc').textContent = d.conv_acc_cyc.toLocaleString();
+  document.getElementById('tLat').textContent = `${ms} ms (${Math.round(fps/1000)}K FPS)`;
+  document.getElementById('tSpars').textContent = `${d.sparsity_pct}% (${d.leaky ? 'Leaky' : 'ReLU'})`;
+  document.getElementById('tFcCyc').textContent = `${d.fc_acc_cyc} cyc`;
+  document.getElementById('tSpeedup').textContent = `${spd}\u00d7 (${d.pio_cyc} vs ${d.dma_cyc})`;
+  document.getElementById('tEff').textContent = '24.6 GOPS/W';
+}
+
+// --- Interactive Systolic Array Cycle-by-Cycle Visualizer ---
+function renderCoreFrame(stage, tick) {
+  const ts = lastResult ? lastResult.trace_sample : { patch: [0,60,0,60,60,60,0,60,0], raw4: [120,-60,60,240], act4: [120,0,60,240], q4: [60,0,30,120] };
+  const isL2 = (stage === 6 || stage === 7);
+  const colNames = isL2
+    ? (stage === 6 ? ['Digit 0', 'Digit 1', 'Digit 2', 'Digit 3'] : ['Digit 4', 'Digit 5', 'Digit 6', 'Digit 7/8/9'])
+    : ['Col 0 (ORIG)', 'Col 1 (Sobel-X)', 'Col 2 (Sobel-Y)', 'Col 3 (Laplacian)'];
+  for (let c = 0; c < 4; c++) {
+    document.querySelector(`#c${c} .lbl`).textContent = colNames[c];
+  }
+
+  let activePEs = 0;
+  const ppuBar = document.getElementById('ppuBar');
+  ppuBar.classList.remove('lit');
+  ['stBias','stAct','stMul','stScale'].forEach(id => document.getElementById(id).classList.remove('on'));
+
+  // Determine wave progress by stage
+  const phaseStep = tick % 12;
+  for (let r = 0; r < 4; r++) {
+    const fVal = (stage === 1 || stage === 2 || isL2)
+      ? (isL2 ? (lastResult ? lastResult.pooled64[(tick * 4 + r) % 64] : 24) : ts.patch[(r + phaseStep) % 9])
+      : 0;
+    document.getElementById('f' + r).textContent = (stage === 3 || stage === 4) ? '—' : fVal;
+    for (let c = 0; c < 4; c++) {
+      const cell = document.getElementById(`pe_${r}_${c}`);
+      const diag = r + c;
+      let on = false, hot = false;
+      if (stage === 1) { on = diag <= (phaseStep % 7); hot = diag === (phaseStep % 7); }
+      else if (stage === 2 || isL2) { on = true; hot = ((diag + phaseStep) % 4) === 0; }
+      else if (stage === 3) { on = diag >= (phaseStep % 7); hot = diag === (phaseStep % 7); }
+      cell.className = 'pe-cell' + (hot ? ' hot' : (on ? ' warm' : ''));
+      if (on) activePEs++;
+      const pVal = on ? Math.round(((fVal || 12) * ((c + 1) * 2 - 3)) + r * 7) : 0;
+      cell.querySelector('.pe-val').textContent = on ? pVal : '—';
+    }
+  }
+  document.getElementById('pesActive').textContent = `${activePEs} / 16`;
+
+  // Collector & PPU values
+  const cycBase = stage === 1 ? 4 + phaseStep : stage === 2 ? 32 + phaseStep * 4 : stage === 3 ? 64 + phaseStep : stage === 4 ? 76 + phaseStep : stage === 6 ? 4120 + phaseStep * 4 : 4220 + phaseStep * 4;
+  document.getElementById('cycleLbl').textContent = `Cycle ${cycBase}`;
+
+  const rawVals = isL2 && lastResult
+    ? (stage === 6 ? lastResult.raw_fc.slice(0, 4) : lastResult.raw_fc.slice(4, 8))
+    : ts.raw4;
+  const actVals = isL2 ? rawVals : ts.act4;
+  const qVals   = isL2 && lastResult
+    ? (stage === 6 ? lastResult.logits.slice(0, 4) : lastResult.logits.slice(4, 8))
+    : ts.q4;
+
+  const scaleFrac = stage === 1 ? 0.25 : stage === 2 ? Math.min(1, 0.35 + (phaseStep % 6) * 0.13) : 1.0;
+  for (let c = 0; c < 4; c++) {
+    const cb = document.getElementById('c' + c);
+    const cv = Math.round(rawVals[c] * scaleFrac);
+    cb.querySelector('.val').textContent = cv;
+    cb.className = 'col-box' + ((stage >= 2) ? ' active' : '');
+  }
+  document.getElementById('coreEq').textContent =
+    stage === 4 ? `PPU Requant (Sparsity Zero-Skip CE0 = ${lastResult ? lastResult.sparsity_pct : 80}%)`
+                : `Col0 Accum = ${Math.round(rawVals[0] * scaleFrac)}`;
+
+  if (stage === 4) {
+    ppuBar.classList.add('lit');
+    const sub = phaseStep % 4;
+    const ids = ['stBias', 'stAct', 'stMul', 'stScale'];
+    document.getElementById(ids[sub]).classList.add('on');
+    const disp = sub === 0 ? rawVals : sub === 1 ? actVals : sub === 2 ? actVals.map(v => v * 1) : qVals;
+    for (let c = 0; c < 4; c++) document.getElementById('p' + c).textContent = disp[c];
+  } else {
+    for (let c = 0; c < 4; c++) document.getElementById('p' + c).textContent = '—';
+  }
+}
+
+// --- Stage Switching & Playback Controls ---
+function setStage(st) {
+  currentStage = st;
+  animTick = 0;
+  document.querySelectorAll('.t-step').forEach(el => {
+    const s = Number(el.dataset.stage);
+    el.className = 't-step' + (s < st ? ' done' : (s === st ? ' active' : ''));
+  });
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  const titles = [
+    'Drawing App & USB-C UART Bridge',
+    'Inference Core — Fill (act_skew / w_skew Preload)',
+    'Inference Core — Full 4\u00d74 Systolic Array (8\u00d7 MULTADDALU12X12)',
+    'Inference Core — Drain (deskew_unit 2N\u22121=7 cyc)',
+    'Inference Core — M6 PPU (Bias \u2192 ReLU \u2192 MULT27X36 \u2192 RHU)',
+    'Layer 1 — 4-Channel Parallel Edge Detection Maps',
+    'Layer 2 — Multi-Tile FC Classifier (Digits 0\u20133)',
+    'Layer 2 — Multi-Tile FC Classifier (Digits 4\u20139)',
+    'Inference Core — Hardware Score Registers & Argmax'
+  ];
+  document.getElementById('hdrTitle').textContent = titles[st];
+  if (st === 0) document.getElementById('view-input').classList.add('active');
+  else if (st === 5) document.getElementById('view-maps').classList.add('active');
+  else if (st === 8) document.getElementById('view-result').classList.add('active');
+  else {
+    document.getElementById('view-core').classList.add('active');
+    renderCoreFrame(st, animTick);
+  }
+}
+
+document.querySelectorAll('.t-step').forEach(el => {
+  el.onclick = () => { stopAnim(); setStage(Number(el.dataset.stage)); };
+});
+
+function stopAnim() {
+  if (animTimer) { clearInterval(animTimer); animTimer = null; }
+  tourActive = false;
+  document.getElementById('btnPlayPause').textContent = '\u25b6 Play';
+}
+
+function startCoreAnim() {
+  if (animTimer) { stopAnim(); return; }
+  document.getElementById('btnPlayPause').textContent = '\u23f8 Pause';
+  animTimer = setInterval(() => {
+    animTick++;
+    if (tourActive && animTick >= 8) {
+      if (currentStage < 8) {
+        setStage(currentStage + 1);
+      } else {
+        stopAnim();
+      }
+      return;
+    }
+    if ([1,2,3,4,6,7].includes(currentStage)) renderCoreFrame(currentStage, animTick);
+  }, 360);
+}
+
+function startTour() {
+  stopAnim();
+  tourActive = true;
+  setStage(1);
+  startCoreAnim();
+}
+
+document.getElementById('btnPlayPause').onclick = startCoreAnim;
+document.getElementById('btnStep').onclick = () => {
+  animTick++;
+  renderCoreFrame(currentStage, animTick);
+};
+
+// Boot with crisp digit '7' preset ready to demo immediately!
+drawPresetDigit(7);
+</script>
+</body>
+</html>

@@ -61,6 +61,8 @@ module tb_soc_full;
         .o_spi1_aux_dc    (spi1_dc),
         .o_spi1_aux_rst_n (spi1_rst_n),
         .i_btn_raw        (btn_raw),
+        .i_uart_rx        (1'b1),
+        .o_uart_tx        (),
         .o_pmod_led       (pmod_led),
         .o_led_ready      (led_ready),
         .o_led_done       (led_done),

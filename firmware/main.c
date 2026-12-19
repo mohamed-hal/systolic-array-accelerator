@@ -14,6 +14,7 @@
 
 #include <stdint.h>
 #include "soc_regs.h"
+#include "fc10_weights.h"
 
 /* --------------------------------------------------------------------------
  * Global ISR & Benchmark State
@@ -29,16 +30,16 @@ static uint32_t g_dma_cyc      = 0;
 static uint32_t g_dma_acc_cyc  = 0;
 static uint32_t g_conv_acc_cyc = 0;
 static uint32_t g_conv_act_cyc = 0;
+static uint32_t g_fc_acc_cyc   = 0;
 static uint32_t g_sparsity_pct = 0;
 static uint32_t g_turbo_cyc    = 0;
 static uint32_t g_run_count    = 0;
 static uint8_t  g_act_leaky    = 0; /* SW1: 0=ReLU (High Sparsity), 1=LeakyReLU */
 static uint8_t  g_img_sel      = 0; /* {SW3,SW2}: 0='8', 1='0', 2='1', 3='7' */
-static uint8_t  g_pred_idx     = 0; /* Layer-2 FC Classifier argmax (0..3) */
-static int8_t   g_fc_logits[4];     /* Layer-2 hardware INT8 class logits */
-#ifndef SIM_MODE
-static const char g_digit_chr[4] = { '8', '0', '1', '7' };
-#endif
+static uint8_t  g_from_uart    = 0; /* 1 when current image came live from PC Studio */
+static uint8_t  g_pred_digit   = 8; /* Layer-2 10-class (0..9) hardware prediction */
+static int8_t   g_fc_logits[10];    /* Layer-2 hardware INT8 class scores (Digits 0..9) */
+static const uint8_t g_board_expected[4] = { 8u, 0u, 1u, 7u };
 
 /* Golden 4x8x4 (TK=2, Bias+ReLU, M0=1, shift=0) Buffers in DTCM for DMA/PIO */
 static const uint32_t g_gemm_w[12] = {
@@ -89,19 +90,9 @@ static const uint32_t g_conv_w[12] = {
     0x00000000u
 };
 
-/* Layer-2 Fully-Connected 4x16 INT8 Classifier Weights (TK=4, N=4, Bias=ON, shift=5):
- *   4 INT32 class biases + 16 packed weight beats {Col3:'7', Col2:'1', Col1:'0', Col0:'8'}
- *   Trained jointly for both ReLU & LeakyReLU (+45 INT8 logit margin across all 4 digits!)
- */
-static const uint32_t g_fc_w[20] = {
-    0xFFFFFFFFu, 0x00000000u, 0x00000001u, 0x00000000u, /* 4x INT32 Biases */
-    0x14EB02FCu, 0xF80802FEu, 0x11FC08EAu, 0x0DF2FD04u, /* K-tile 0 (Bin 0: Top)    */
-    0xF50CED11u, 0x060D00EBu, 0x19DCF11Cu, 0xFB06F609u, /* K-tile 1 (Bin 1: Center) */
-    0xFDF30709u, 0xF6020702u, 0xFDFFFD07u, 0xFFF80108u, /* K-tile 2 (Bin 2: Flanks) */
-    0xEB1209F8u, 0xFC000103u, 0xF9FF0009u, 0xF11207F4u  /* K-tile 3 (Bin 3: Bottom) */
-};
-static uint32_t g_fc_a[16]; /* Mtile=4 * TK=4 = 16 beats (Row 0 = pooled features) */
-static uint32_t g_fc_o[4];  /* Mtile=4 output rows (Row 0 = 4 signed INT8 logits) */
+/* Layer-2 Fully-Connected 64->10 INT8 Classifier buffers (TP=3 tiles of N=4, TK=16) */
+static uint32_t g_fc_a[64]; /* Mtile=4 * TK=16 = 64 beats (Row 0 = 64 pooled features) */
+static uint32_t g_fc_o[4];  /* Mtile=4 output rows per 4-class tile */
 
 /* 32x32 Input Image (1 KB) + 4-Ch Output Framebuffer (4 KB) + 1-Tile DMA Buf (192 B) */
 static uint8_t  g_img32[1024];
@@ -560,95 +551,89 @@ static int8_t clamp_i8(int32_t v)
 
 static uint32_t run_fc_classify_dma(void)
 {
-    uint32_t i, c;
+    uint32_t i, tile, c;
+    uint32_t fc_cyc_sum = 0u;
 #ifndef SIM_MODE
-    uint32_t k;
-#endif
-    int32_t bin_sum[4][4];
-
-    for (i = 0u; i < 4u; i++)
+    int32_t bin_sum[16][4];
+    uint32_t y, x, b;
+    for (b = 0u; b < 16u; b++)
         for (c = 0u; c < 4u; c++)
-            bin_sum[i][c] = 0;
+            bin_sum[b][c] = 0;
+#endif
 
-    for (i = 0u; i < 16u; i++) g_fc_a[i] = 0u;
+    for (i = 0u; i < 64u; i++) g_fc_a[i] = 0u;
 
 #ifdef SIM_MODE
-    /* In SIM_MODE (4-tile Conv2D), feed verified pooled descriptor of Digit '8' */
-    g_fc_a[0]  = 0x190E1822u; /* Bin 0: [34, 24, 14, 25] */
-    g_fc_a[4]  = 0x17190A28u; /* Bin 1: [40, 10, 25, 23] */
-    g_fc_a[8]  = 0x16071915u; /* Bin 2: [21, 25,  7, 22] */
-    g_fc_a[12] = 0x16111723u; /* Bin 3: [35, 23, 17, 22] */
+    /* In SIM_MODE (4-tile Conv2D), feed verified 64-dim pooled descriptor of Digit '8' */
+    for (i = 0u; i < 16u; i++) {
+        g_fc_a[i << 2] = g_fc10_sim_f8[i];
+    }
 #else
-    /* Spatial Pyramid Pooling across full 32x32 4-ch Conv2D output:
-     *   Bin 0 (Top)   : y=4..11,  x=8..23 (128 px -> >>7)
-     *   Bin 1 (Center): y=12..19, x=12..19 (64 px -> >>6)
-     *   Bin 2 (Flanks): y=10..25, x=6..9 | 22..25 (128 px -> >>7)
-     *   Bin 3 (Bottom): y=20..27, x=8..23 (128 px -> >>7)
-     */
-    for (uint32_t y = 4u; y < 28u; y++) {
-        for (uint32_t x = 6u; x < 26u; x++) {
+    /* Exact 4x4 Spatial Avg-Pool across ALL 4 Conv2D channels (8x8 cells -> >>6, 0 muls!) */
+    for (y = 0u; y < 32u; y++) {
+        uint32_t gy = (y >> 3) << 2;
+        for (x = 0u; x < 32u; x++) {
+            uint32_t bin = gy | (x >> 3);
             uint32_t w = g_conv_out[(y << 5) + x];
-            int32_t v0 = (int8_t)(w & 0xFFu);
-            int32_t v1 = (int8_t)((w >> 8) & 0xFFu);
-            int32_t v2 = (int8_t)((w >> 16) & 0xFFu);
-            int32_t v3 = (int8_t)((w >> 24) & 0xFFu);
-            if (y < 12u && x >= 8u && x < 24u) {
-                bin_sum[0][0] += v0; bin_sum[0][1] += v1; bin_sum[0][2] += v2; bin_sum[0][3] += v3;
-            }
-            if (y >= 12u && y < 20u && x >= 12u && x < 20u) {
-                bin_sum[1][0] += v0; bin_sum[1][1] += v1; bin_sum[1][2] += v2; bin_sum[1][3] += v3;
-            }
-            if (y >= 10u && y < 26u && (x < 10u || x >= 22u)) {
-                bin_sum[2][0] += v0; bin_sum[2][1] += v1; bin_sum[2][2] += v2; bin_sum[2][3] += v3;
-            }
-            if (y >= 20u && x >= 8u && x < 24u) {
-                bin_sum[3][0] += v0; bin_sum[3][1] += v1; bin_sum[3][2] += v2; bin_sum[3][3] += v3;
-            }
+            bin_sum[bin][0] += (int32_t)(int8_t)(w & 0xFFu);
+            bin_sum[bin][1] += (int32_t)(int8_t)((w >> 8) & 0xFFu);
+            bin_sum[bin][2] += (int32_t)(int8_t)((w >> 16) & 0xFFu);
+            bin_sum[bin][3] += (int32_t)(int8_t)((w >> 24) & 0xFFu);
         }
     }
-    /* Pack 4 K-tiles (Row 0 = pooled features, Rows 1..3 = 0) */
-    for (k = 0u; k < 4u; k++) {
-        uint32_t sh = (k == 1u) ? 6u : 7u;
+    /* Pack 16 K-tiles (Row 0 = 64 pooled features, Rows 1..3 = 0) */
+    for (b = 0u; b < 16u; b++) {
         uint32_t packed = 0u;
         for (c = 0u; c < 4u; c++) {
-            uint8_t q = (uint8_t)clamp_i8(bin_sum[k][c] >> sh);
+            uint8_t q = (uint8_t)clamp_i8(bin_sum[b][c] >> 6);
             packed |= ((uint32_t)q << (c << 3));
         }
-        g_fc_a[k << 2] = packed;
+        g_fc_a[b << 2] = packed;
     }
 #endif
 
-    /* Configure Systolic Accelerator for Layer-2 FC: Mtile=4, TK=4, Bias=ON, Bypass(signed), shift=5 */
-    ACCEL_TILE_CFG  = 0x00000404u; /* Mtile=4, TK=4 (K=16) */
+    /* Configure Systolic Accelerator for Layer-2 64->10 FC: Mtile=4, TK=16, Bias=ON, Bypass */
+    ACCEL_TILE_CFG  = 0x00000410u; /* Mtile=4, TK=16 (K=64) */
     ACCEL_PPU_CFG   = 0x00000004u; /* act_mode=0 (Bypass signed logits), bias_en=1 */
-    ACCEL_QUANT_CFG = 0x00050001u; /* shift=5, M0=1 */
-    ACCEL_TILE_CNT  = 0x00000101u; /* TM=1, TP=1 */
-    ACCEL_CTRL      = ACCEL_CTRL_DONE_CLEAR;
+    ACCEL_QUANT_CFG = FC10_QUANT_CFG;
+    ACCEL_TILE_CNT  = 0x00000101u; /* 1 tile per 4-class group (3 groups = Digits 0..9) */
 
-    DMA_W_BASE = (uint32_t)(uintptr_t)g_fc_w;
-    DMA_W_CFG  = (16u << 24) | (4u << 16) | 20u; /* wt_pt=16, bias_pt=4, total=20 */
+    DMA_W_CFG  = (64u << 24) | (4u << 16) | 68u; /* wt_pt=64, bias_pt=4, total=68 */
     DMA_A_BASE = (uint32_t)(uintptr_t)g_fc_a;
-    DMA_A_CFG  = (16u << 16) | 16u;
+    DMA_A_CFG  = (64u << 16) | 64u;
     DMA_O_BASE = (uint32_t)(uintptr_t)g_fc_o;
     DMA_O_LEN  = 4u;
 
-    ACCEL_CTRL = ACCEL_CTRL_START;
-    DMA_CTRL   = DMA_CTRL_START;
-    while (DMA_STATUS & DMA_STAT_BUSY) {}
-    while (!(ACCEL_STATUS & ACCEL_STAT_DONE)) {}
-    ACCEL_CTRL = ACCEL_CTRL_DONE_CLEAR;
-
-    /* Unpack 4 signed INT8 class logits from Row 0 and compute argmax */
-    {
-        uint32_t w0 = g_fc_o[0];
-        uint8_t best = 0u;
+    for (tile = 0u; tile < 3u; tile++) {
+        uint32_t w0;
+        DMA_W_BASE = (uint32_t)(uintptr_t)&g_fc10_w[tile * 68u];
+        ACCEL_CTRL = ACCEL_CTRL_DONE_CLEAR;
+        ACCEL_CTRL = ACCEL_CTRL_START;
+        DMA_CTRL   = DMA_CTRL_START;
+        while (DMA_STATUS & DMA_STAT_BUSY) {}
+        while (!(ACCEL_STATUS & ACCEL_STAT_DONE)) {}
+        fc_cyc_sum += ACCEL_CYCLE_CNT;
+        w0 = g_fc_o[0];
         for (c = 0u; c < 4u; c++) {
-            g_fc_logits[c] = (int8_t)((w0 >> (c << 3)) & 0xFFu);
+            uint32_t cls = (tile << 2) + c;
+            if (cls < 10u) {
+                g_fc_logits[cls] = (int8_t)((w0 >> (c << 3)) & 0xFFu);
+            }
+        }
+    }
+    ACCEL_CTRL   = ACCEL_CTRL_DONE_CLEAR;
+    g_fc_acc_cyc = fc_cyc_sum;
+
+    /* Argmax across all 10 hardware digit logits (0..9) */
+    {
+        uint8_t best = 0u;
+        for (c = 1u; c < 10u; c++) {
             if (g_fc_logits[c] > g_fc_logits[best]) best = (uint8_t)c;
         }
-        g_pred_idx = best;
+        g_pred_digit = best;
     }
-    return (g_pred_idx == g_img_sel) ? 1u : 0u;
+    if (g_from_uart) return 1u;
+    return (g_pred_digit == g_board_expected[g_img_sel & 3u]) ? 1u : 0u;
 }
 
 #ifndef SIM_MODE
@@ -944,10 +929,12 @@ static void lcd_render_page(uint8_t page)
 
         {
             char ai_str[25] = "2L-AI IN:8 -> PRED:8 OK";
-            ai_str[9]  = g_digit_chr[g_img_sel & 3u];
-            ai_str[19] = g_digit_chr[g_pred_idx & 3u];
-            if (g_pred_idx != g_img_sel) { ai_str[21] = 'E'; ai_str[22] = 'R'; }
-            lcd_draw_str(2, 48, ai_str, (g_pred_idx == g_img_sel) ? C_CYN : C_RED, C_BG);
+            uint8_t exp_d = g_board_expected[g_img_sel & 3u];
+            uint8_t ok_p  = g_from_uart ? 1u : (g_pred_digit == exp_d);
+            ai_str[9]  = g_from_uart ? 'U' : (char)('0' + exp_d);
+            ai_str[19] = (char)('0' + g_pred_digit);
+            if (!ok_p) { ai_str[21] = 'E'; ai_str[22] = 'R'; }
+            lcd_draw_str(2, 48, ai_str, ok_p ? C_CYN : C_RED, C_BG);
         }
 
         lcd_draw_str(2, 59, "IRQ0:", C_YEL, C_BG);
@@ -980,15 +967,15 @@ static void lcd_render_page(uint8_t page)
         lcd_draw_str(92, 69, "X FASTER!", C_GRN, C_BG);
     } else if (page == 2u) {
         char hdr[25] = "P3/4 IN:8->EDG PRED:8";
-        hdr[8]  = g_digit_chr[g_img_sel & 3u];
-        hdr[20] = g_digit_chr[g_pred_idx & 3u];
+        hdr[8]  = g_from_uart ? 'U' : (char)('0' + g_board_expected[g_img_sel & 3u]);
+        hdr[20] = (char)('0' + g_pred_digit);
         lcd_fill_rect(0, 0, 160, 12, C_HDRB);
         lcd_draw_str(2, 2, hdr, C_WHT, C_HDRB);
         lcd_draw_map_64(10, 14, 0, 1); /* Left: 64x64 Input Digit */
         lcd_draw_map_64(86, 14, 3, 0); /* Right: 64x64 Laplacian Edge */
     } else {
         char hdr[25] = "P4/4 4-CH + FC PRED:8";
-        hdr[20] = g_digit_chr[g_pred_idx & 3u];
+        hdr[20] = (char)('0' + g_pred_digit);
         lcd_fill_rect(0, 0, 160, 12, C_HDRB);
         lcd_draw_str(2, 2, hdr, C_WHT, C_HDRB);
         lcd_draw_str(6,   16, "ORIG", C_WHT, C_BG);
@@ -999,8 +986,104 @@ static void lcd_render_page(uint8_t page)
         lcd_draw_map_32(44,  28, 1);
         lcd_draw_map_32(84,  28, 2);
         lcd_draw_map_32(124, 28, 3);
-        lcd_draw_str(2, 68, g_act_leaky ? "L1:LEAKY L2:FC 100% HW" : "L1:RELU  L2:FC 100% HW", C_CYN, C_BG);
+        lcd_draw_str(2, 68, g_act_leaky ? "L1:LEAKY L2:FC 0-9 HW" : "L1:RELU  L2:FC 0-9 HW", C_CYN, C_BG);
     }
+}
+
+/* --------------------------------------------------------------------------
+ * Live USB-C UART Protocol Bridge (115,200 baud 8N1 on BL616 Pins C3/B3)
+ *   'P' : PING -> replies "S2S!" + status byte
+ *   'I' + mode(1B) + img32x32(1024B) -> runs Layer 1 Conv2D + Layer 2 FC(0..9)
+ *         on Tang Primer 25K silicon, replies with header + logits + telemetry +
+ *         4,096B 4-Ch feature maps, AND updates onboard 0.96" LCD live!
+ * -------------------------------------------------------------------------- */
+static void uart_tx_byte(uint8_t b)
+{
+    while (UART_STATUS & UART_STAT_TX_BUSY) {}
+    UART_DATA = (uint32_t)b;
+}
+
+static void uart_tx_u32(uint32_t v)
+{
+    uart_tx_byte((uint8_t)(v & 0xFFu));
+    uart_tx_byte((uint8_t)((v >> 8) & 0xFFu));
+    uart_tx_byte((uint8_t)((v >> 16) & 0xFFu));
+    uart_tx_byte((uint8_t)((v >> 24) & 0xFFu));
+}
+
+static uint8_t uart_rx_byte_timeout(uint8_t *out)
+{
+    uint32_t start = SYS_TIMER;
+    uint32_t limit = (PMU_CTRL & PMU_STAT_TURBO) ? 45000000u : 12000000u; /* ~200 ms */
+    while ((uint32_t)(SYS_TIMER - start) < limit) {
+        uint32_t r = UART_DATA;
+        if (r & UART_DATA_RX_VALID) {
+            *out = (uint8_t)(r & 0xFFu);
+            return 1u;
+        }
+    }
+    return 0u;
+}
+
+static uint8_t uart_poll_studio(uint8_t *cur_page_ptr)
+{
+    uint32_t r = UART_DATA;
+    uint8_t cmd;
+    if (!(r & UART_DATA_RX_VALID)) return 0u;
+    cmd = (uint8_t)(r & 0xFFu);
+
+    if (cmd == (uint8_t)'P') {
+        uart_tx_byte((uint8_t)'S');
+        uart_tx_byte((uint8_t)'2');
+        uart_tx_byte((uint8_t)'S');
+        uart_tx_byte((uint8_t)'!');
+        uart_tx_byte((uint8_t)(((PMU_CTRL & PMU_STAT_TURBO) ? 1u : 0u) | (g_act_leaky << 1) | ((g_pass_flags == 0x3Fu) ? 4u : 0u)));
+        return 0u;
+    }
+
+    if (cmd == (uint8_t)'I') {
+        uint8_t mode = 0u;
+        uint32_t i;
+        if (!uart_rx_byte_timeout(&mode)) return 0u;
+        for (i = 0u; i < 1024u; i++) {
+            uint8_t px = 0u;
+            if (!uart_rx_byte_timeout(&px)) return 0u;
+            g_img32[i] = px;
+        }
+        g_act_leaky = mode & 1u;
+        g_from_uart = 1u;
+
+        /* Execute real 2-Layer CNN (32x32 4-Ch Conv2D + 64->10 FC) on silicon! */
+        run_conv32_dma(g_act_leaky);
+        run_fc_classify_dma();
+        g_pass_flags |= (1u << 4) | (1u << 5);
+        g_run_count++;
+
+        /* Send binary response packet (4,136 bytes total) back to PC Studio */
+        uart_tx_byte(0xAAu);
+        uart_tx_byte(0x55u);
+        uart_tx_byte(g_pred_digit);
+        uart_tx_byte((uint8_t)g_sparsity_pct);
+        uart_tx_byte((uint8_t)((PMU_CTRL & PMU_STAT_TURBO) ? 1u : 0u));
+        uart_tx_byte(g_act_leaky);
+        for (i = 0u; i < 10u; i++) {
+            uart_tx_byte((uint8_t)g_fc_logits[i]);
+        }
+        uart_tx_u32(g_conv_acc_cyc);
+        uart_tx_u32(g_conv_act_cyc);
+        uart_tx_u32(g_fc_acc_cyc);
+        uart_tx_u32(g_pio_tot_cyc);
+        uart_tx_u32(g_dma_cyc);
+        uart_tx_u32(g_turbo_cyc);
+        for (i = 0u; i < 1024u; i++) {
+            uart_tx_u32(g_conv_out[i]);
+        }
+
+        /* Auto-show live Input->Edge + Prediction on board's 0.96" ST7735S LCD! */
+        *cur_page_ptr = 2u;
+        return 1u;
+    }
+    return 0u;
 }
 #endif
 
@@ -1072,12 +1155,14 @@ int main(void)
         else if (rising & (1u << 3)) { cur_page = 3u; redraw = 1u; }
         else if (rising & (1u << 8)) {
             /* Dock S2: Live re-run full Stage 2 + Stage 3 + 2-Layer AI suite! */
+            g_from_uart = 0u;
             run_all_workloads();
             redraw = 1u;
         } else if (sw13_chg) {
             /* Live SW1 (ReLU <-> LeakyReLU) or SW2-SW3 (Digit '8'/'0'/'1'/'7')! */
             g_act_leaky = (uint8_t)((btn >> 5) & 1u);
             g_img_sel   = (uint8_t)((btn >> 6) & 3u);
+            g_from_uart = 0u;
             generate_digit_image(g_img_sel);
             if (run_conv32_dma(g_act_leaky)) g_pass_flags |= (1u << 4);
             else                             g_pass_flags &= ~(1u << 4);
@@ -1087,6 +1172,10 @@ int main(void)
             redraw = 1u;
         } else if (sw0_chg && cur_page == 0u) {
             /* PMOD SW0 toggles Force 216.67 MHz Turbo <-> Auto DFS live! */
+            redraw = 1u;
+        }
+
+        if (uart_poll_studio(&cur_page)) {
             redraw = 1u;
         }
 

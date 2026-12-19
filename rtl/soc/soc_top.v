@@ -48,8 +48,10 @@ module soc_top #(
     output wire        o_spi1_aux_dc,
     output wire        o_spi1_aux_rst_n,
 
-    // Board GPIO (0x4004_0000)
+    // Board GPIO & Onboard USB-C UART (0x4004_0000)
     input  wire [8:0]  i_btn_raw,
+    input  wire        i_uart_rx,
+    output wire        o_uart_tx,
     output wire [7:0]  o_pmod_led,
     output wire        o_led_ready,
     output wire        o_led_done,
@@ -557,6 +559,8 @@ module soc_top #(
         .o_s_axil_rvalid  (w_s_rvalid[4]),
         .i_s_axil_rready  (w_s_rready[4]),
         .i_btn_raw        (i_btn_raw),
+        .i_uart_rx        (i_uart_rx),
+        .o_uart_tx        (o_uart_tx),
         .i_accel_busy     (w_accel_busy),
         .i_dma_active     (w_dma_active),
         .i_acc_out_hs     (w_acc_out_tvalid & w_acc_out_tready),
