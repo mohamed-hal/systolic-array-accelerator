@@ -1041,6 +1041,21 @@ static uint8_t uart_poll_studio(uint8_t *cur_page_ptr)
         return 0u;
     }
 
+    if (cmd == (uint8_t)'D') {
+        uint32_t i;
+        uint32_t b = GPIO_BTN;
+        uint32_t p = PMU_CTRL;
+        uart_tx_byte(0xDDu);
+        uart_tx_byte((uint8_t)g_pass_flags);
+        uart_tx_byte((uint8_t)(b & 0xFFu));
+        uart_tx_byte((uint8_t)((b >> 8) & 0xFFu));
+        uart_tx_byte((uint8_t)(p & 0xFFu));
+        uart_tx_byte((uint8_t)((p >> 8) & 0xFFu));
+        for (i = 0u; i < 4u; i++) uart_tx_u32(g_gemm_out_pio[i]);
+        for (i = 0u; i < 4u; i++) uart_tx_u32(g_gemm_out_dma[i]);
+        return 0u;
+    }
+
     if (cmd == (uint8_t)'I') {
         uint8_t mode = 0u;
         uint32_t i;
@@ -1133,19 +1148,20 @@ int main(void)
     }
     while (1) {}
 #else
-    uint8_t cur_page  = 0u;
-    uint32_t prev_btn = init_btn;
-    uint32_t last_hb  = SYS_TIMER;
-    uint8_t hb_bit    = 0u;
+    uint8_t cur_page   = 0u;
+    uint32_t prev_btn  = init_btn;
+    uint32_t last_hb   = SYS_TIMER;
+    uint8_t hb_bit     = 0u;
+    uint8_t last_turbo = (PMU_CTRL & PMU_STAT_TURBO) ? 1u : 0u;
 
     lcd_init();
     lcd_render_page(cur_page);
 
     while (1) {
         uint32_t btn = GPIO_BTN;
-        uint32_t rising  = btn & ~prev_btn;
-        uint32_t sw0_chg = (btn ^ prev_btn) & (1u << 4);
+        uint32_t rising   = btn & ~prev_btn;
         uint32_t sw13_chg = (btn ^ prev_btn) & (0x7u << 5); /* SW1(ACT), SW2-3(IMG) */
+        uint8_t turbo_now = (PMU_CTRL & PMU_STAT_TURBO) ? 1u : 0u;
         prev_btn = btn;
 
         uint8_t redraw = 0u;
@@ -1160,6 +1176,9 @@ int main(void)
             redraw = 1u;
         } else if (sw13_chg) {
             /* Live SW1 (ReLU <-> LeakyReLU) or SW2-SW3 (Digit '8'/'0'/'1'/'7')! */
+            delay_ms(15u);
+            btn = GPIO_BTN;
+            prev_btn = btn;
             g_act_leaky = (uint8_t)((btn >> 5) & 1u);
             g_img_sel   = (uint8_t)((btn >> 6) & 3u);
             g_from_uart = 0u;
@@ -1170,9 +1189,11 @@ int main(void)
             else                             g_pass_flags &= ~(1u << 5);
             g_run_count++;
             redraw = 1u;
-        } else if (sw0_chg && cur_page == 0u) {
+        } else if (turbo_now != last_turbo) {
             /* PMOD SW0 toggles Force 216.67 MHz Turbo <-> Auto DFS live! */
-            redraw = 1u;
+            delay_ms(15u);
+            last_turbo = (PMU_CTRL & PMU_STAT_TURBO) ? 1u : 0u;
+            if (cur_page == 0u) redraw = 1u;
         }
 
         if (uart_poll_studio(&cur_page)) {
@@ -1180,6 +1201,7 @@ int main(void)
         }
 
         if (redraw) {
+            last_turbo = (PMU_CTRL & PMU_STAT_TURBO) ? 1u : 0u;
             lcd_render_page(cur_page);
         }
 

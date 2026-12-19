@@ -25,17 +25,19 @@ IO_PORT "o_led_ready" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=4 BANK_VCCIO=3.3;
 IO_LOC  "o_led_done" D7;
 IO_PORT "o_led_done" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=4 BANK_VCCIO=3.3;
 
-// Bottom PMOD Slot: Sipeed PMOD-BTN 4+4 (Active-Low)
+// Bottom PMOD Slot: Sipeed PMOD-BTN 4+4 (Active-Low, hardware-verified on J4)
+// Push Buttons BTN0..3 -> Pages 1..4 : G11, D11, B10, C10
+// Slide Switches SW0..3 -> Turbo, Act, Img[1:0] : G10, D10, B11, C11
 IO_LOC  "i_pmod_btn_n[0]" G11;
 IO_PORT "i_pmod_btn_n[0]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=OFF BANK_VCCIO=3.3;
 
 IO_LOC  "i_pmod_btn_n[1]" D11;
 IO_PORT "i_pmod_btn_n[1]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=OFF BANK_VCCIO=3.3;
 
-IO_LOC  "i_pmod_btn_n[2]" B11;
+IO_LOC  "i_pmod_btn_n[2]" B10;
 IO_PORT "i_pmod_btn_n[2]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=OFF BANK_VCCIO=3.3;
 
-IO_LOC  "i_pmod_btn_n[3]" C11;
+IO_LOC  "i_pmod_btn_n[3]" C10;
 IO_PORT "i_pmod_btn_n[3]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=OFF BANK_VCCIO=3.3;
 
 IO_LOC  "i_pmod_alt_n[0]" G10;
@@ -44,10 +46,10 @@ IO_PORT "i_pmod_alt_n[0]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=OFF BANK_VCCIO=3.3
 IO_LOC  "i_pmod_alt_n[1]" D10;
 IO_PORT "i_pmod_alt_n[1]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=OFF BANK_VCCIO=3.3;
 
-IO_LOC  "i_pmod_alt_n[2]" B10;
+IO_LOC  "i_pmod_alt_n[2]" B11;
 IO_PORT "i_pmod_alt_n[2]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=OFF BANK_VCCIO=3.3;
 
-IO_LOC  "i_pmod_alt_n[3]" C10;
+IO_LOC  "i_pmod_alt_n[3]" C11;
 IO_PORT "i_pmod_alt_n[3]" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=OFF BANK_VCCIO=3.3;
 
 // Middle PMOD Slot: Sipeed PMOD-LEDx8 (Active-Low, DRIVE=4 low-power I/O)
