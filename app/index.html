@@ -514,9 +514,9 @@
 <header>
   <div class="hdr-left">
     <span class="hdr-title" id="hdrTitle">Spec2Signoff Studio</span>
-    <span class="hdr-sub">32 &times; 32 INT8 &middot; 2-Layer CNN</span>
+    <span class="hdr-sub">32 &times; 32 INT8 &middot; 36-Class (0&ndash;9, A&ndash;Z) CNN</span>
   </div>
-  <div class="hdr-mid" id="hdrMid">Tang Primer 25K (GW5A-LV25) &middot; 217.25 MHz RISC-V Turbo SoC</div>
+  <div class="hdr-mid" id="hdrMid">Tang Primer 25K (GW5A-LV25) &middot; 217.0 MHz RISC-V Turbo SoC</div>
   <div class="hdr-right">
     <span class="pill turbo" id="dfsPill"><span class="dot"></span>DCS 50M &harr; 216.7M</span>
     <span class="pill sim" id="modePill"><span class="dot"></span>BIT-EXACT SIM</span>
@@ -533,8 +533,8 @@
   <section id="view-input" class="view active">
     <div class="card draw-card">
       <div class="card-title" style="width:100%">
-        <span>Input Canvas (Draw 0&ndash;9 or Any Shape)</span>
-        <span class="mono" style="font-size:11px;color:var(--muted)">Mouse / Touch</span>
+        <span>Input Canvas (Draw 0&ndash;9, A&ndash;Z or Upload)</span>
+        <span class="mono" style="font-size:11px;color:var(--muted)">Auto-Syncs 0.96&Prime; LCD</span>
       </div>
       <div class="canvas-frame">
         <canvas id="drawCanvas" width="288" height="288"></canvas>
@@ -547,10 +547,11 @@
         <input type="file" id="fileInput" accept="image/*" style="display:none">
       </div>
       <div class="toolbar" style="margin-top:6px">
-        <button id="btnActMode" title="Toggle ReLU vs LeakyReLU Sparsity">Activation: <b id="actLbl" style="color:var(--green)">ReLU</b></button>
-        <span class="mono" style="font-size:11px;color:var(--muted);align-self:center">Presets:</span>
+        <button id="btnActMode" title="Toggle ReLU vs LeakyReLU Sparsity">Act: <b id="actLbl" style="color:var(--green)">ReLU</b></button>
+        <button id="btnScope" title="Filter 36 Hardware Classes (ALL / Digits / Letters)">Scope: <b id="scopeLbl" style="color:var(--cyan)">0-9 + A-Z</b></button>
+        <button id="btnPresetTab" title="Switch Preset Strip between 0-9 and A-Z">Presets: <b id="presetTabLbl" style="color:var(--gold)">0-9</b></button>
       </div>
-      <div class="preset-row" id="presetRow"></div>
+      <div class="preset-row" id="presetRow" style="flex-wrap:wrap;max-width:356px"></div>
     </div>
 
     <div class="uart-bridge">
@@ -559,7 +560,7 @@
         <div class="uart-line"><div class="uart-pulse" id="uartPulse"></div></div>
       </div>
       <div class="mono" style="font-size:12px;color:var(--muted)">1,024 bytes &middot; 115,200 Bd</div>
-      <div class="mono" style="font-size:11px;color:var(--teal);text-align:center" id="uartStatus">Ready &mdash; Draw a digit!</div>
+      <div class="mono" style="font-size:11px;color:var(--teal);text-align:center" id="uartStatus">Ready &mdash; Draw 0&ndash;9 or A&ndash;Z!</div>
     </div>
 
     <div class="card draw-card">
@@ -681,8 +682,8 @@
       <div style="flex:1;display:flex;gap:18px;min-height:0">
         <div class="card score-card">
           <div class="card-title">
-            <span>Layer 2 Hardware FC Score Registers (Digits 0&ndash;9)</span>
-            <span class="mono" style="font-size:11.5px;color:var(--muted)">TP=3 Multi-Tile DMA &middot; INT8 Logits</span>
+            <span>Layer 2 Hardware FC Score Registers (Top-10 of 36: 0&ndash;9, A&ndash;Z)</span>
+            <span class="mono" style="font-size:11.5px;color:var(--muted)">TP=9 Multi-Tile DMA &middot; 36 INT8 Logits</span>
           </div>
           <div class="score-list" id="scoreList"></div>
         </div>
@@ -726,8 +727,8 @@
     <div class="t-step" data-stage="3"><span class="t-lbl">Drain</span><div class="t-bar"><div class="t-fill"></div></div></div>
     <div class="t-step" data-stage="4"><span class="t-lbl">PPU Finish</span><div class="t-bar"><div class="t-fill"></div></div></div>
     <div class="t-step" data-stage="5"><span class="t-lbl">4-Ch Conv2D</span><div class="t-bar"><div class="t-fill"></div></div></div>
-    <div class="t-step" data-stage="6"><span class="t-lbl">L2: 0&ndash;3</span><div class="t-bar"><div class="t-fill"></div></div></div>
-    <div class="t-step" data-stage="7"><span class="t-lbl">L2: 4&ndash;9</span><div class="t-bar"><div class="t-fill"></div></div></div>
+    <div class="t-step" data-stage="6"><span class="t-lbl">L2: 0&ndash;9</span><div class="t-bar"><div class="t-fill"></div></div></div>
+    <div class="t-step" data-stage="7"><span class="t-lbl">L2: A&ndash;Z</span><div class="t-bar"><div class="t-fill"></div></div></div>
     <div class="t-step" data-stage="8"><span class="t-lbl">Result</span><div class="t-bar"><div class="t-fill"></div></div></div>
   </div>
 </footer>
@@ -738,8 +739,11 @@ const dctx = drawCanvas.getContext('2d');
 const ramCanvas = document.getElementById('ramCanvas');
 const rctx = ramCanvas.getContext('2d');
 
+const LABELS_36 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 let isDrawing = false, lastX = 0, lastY = 0;
 let leakyMode = 0;
+let clsFilter = 0; // 0=ALL(0-9,A-Z), 1=DIGITS(0-9), 2=LETTERS(A-Z)
+let presetMode = 'digits'; // 'digits' or 'letters'
 let currentStage = 0;
 let pixels32 = new Array(1024).fill(0);
 let lastResult = null;
@@ -747,7 +751,7 @@ let animTimer = null;
 let animTick = 0;
 let tourActive = false;
 
-// Build 4x4 PE Grid & 0-9 Presets & 0-9 Score Rows
+// Build 4x4 PE Grid & Presets & Top-10 Score Rows
 const peGrid = document.getElementById('peGrid');
 for (let r = 0; r < 4; r++) {
   for (let c = 0; c < 4; c++) {
@@ -757,19 +761,25 @@ for (let r = 0; r < 4; r++) {
 }
 
 const presetRow = document.getElementById('presetRow');
-for (let d = 0; d <= 9; d++) {
-  const b = document.createElement('button');
-  b.className = 'preset-btn';
-  b.textContent = d;
-  b.onclick = () => drawPresetDigit(d);
-  presetRow.appendChild(b);
+function renderPresetButtons() {
+  presetRow.innerHTML = '';
+  const items = presetMode === 'digits' ? LABELS_36.slice(0, 10) : LABELS_36.slice(10);
+  for (const ch of items) {
+    const b = document.createElement('button');
+    b.className = 'preset-btn';
+    if (presetMode === 'letters') { b.style.width = '24px'; b.style.height = '22px'; b.style.fontSize = '11px'; }
+    b.textContent = ch;
+    b.onclick = () => drawPresetChar(ch);
+    presetRow.appendChild(b);
+  }
 }
+renderPresetButtons();
 
 const scoreList = document.getElementById('scoreList');
-for (let d = 0; d <= 9; d++) {
+for (let d = 0; d < 10; d++) {
   scoreList.innerHTML += `
     <div class="score-row" id="srow_${d}">
-      <div class="score-digit">${d}</div>
+      <div class="score-digit" id="slbl_${d}">${d}</div>
       <div class="bar-track"><div class="bar-zero"></div><div class="bar-fill" id="sbar_${d}" style="left:50%;width:0%"></div></div>
       <div class="score-num" id="snum_${d}">0</div>
     </div>`;
@@ -826,6 +836,22 @@ window.addEventListener('mouseup', endDraw);
 drawCanvas.addEventListener('touchstart', startDraw, {passive: false});
 drawCanvas.addEventListener('touchmove', moveDraw, {passive: false});
 window.addEventListener('touchend', endDraw);
+
+function drawPresetChar(ch) {
+  if (/^[0-9]$/.test(String(ch))) {
+    drawPresetDigit(Number(ch));
+    return;
+  }
+  dctx.fillStyle = '#000000';
+  dctx.fillRect(0, 0, 288, 288);
+  dctx.fillStyle = '#ffffff';
+  dctx.font = 'bold 215px Arial, Segoe UI, sans-serif';
+  dctx.textAlign = 'center';
+  dctx.textBaseline = 'middle';
+  dctx.fillText(String(ch).toUpperCase(), 144, 152);
+  quantizeCanvasTo32();
+  runInference(false);
+}
 
 function drawPresetDigit(d) {
   dctx.fillStyle = '#000000';
@@ -992,6 +1018,20 @@ document.getElementById('btnActMode').onclick = () => {
   document.getElementById('stAct').textContent = leakyMode ? 'LeakyReLU' : 'ReLU';
   runInference(false);
 };
+document.getElementById('btnScope').onclick = () => {
+  clsFilter = (clsFilter + 1) % 3;
+  const lbl = document.getElementById('scopeLbl');
+  const names = ['0-9 + A-Z', '0-9 Only', 'A-Z Only'];
+  const cols  = ['var(--cyan)', 'var(--green)', 'var(--gold)'];
+  lbl.textContent = names[clsFilter];
+  lbl.style.color = cols[clsFilter];
+  runInference(false);
+};
+document.getElementById('btnPresetTab').onclick = () => {
+  presetMode = presetMode === 'digits' ? 'letters' : 'digits';
+  document.getElementById('presetTabLbl').textContent = presetMode === 'digits' ? '0-9' : 'A-Z';
+  renderPresetButtons();
+};
 document.getElementById('btnUpload').onclick = () => document.getElementById('fileInput').click();
 document.getElementById('fileInput').onchange = (e) => {
   const f = e.target.files[0];
@@ -999,7 +1039,24 @@ document.getElementById('fileInput').onchange = (e) => {
   const img = new window.Image();
   img.onload = () => {
     dctx.fillStyle = '#000'; dctx.fillRect(0, 0, 288, 288);
-    dctx.drawImage(img, 0, 0, 288, 288);
+    // Preserve aspect ratio cleanly inside 288x288
+    const sc = Math.min(288 / img.width, 288 / img.height);
+    const dw = Math.round(img.width * sc), dh = Math.round(img.height * sc);
+    dctx.drawImage(img, Math.floor((288 - dw) / 2), Math.floor((288 - dh) / 2), dw, dh);
+    // Auto-invert light-background photos/screenshots (e.g. black ink on white paper)
+    const id = dctx.getImageData(0, 0, 288, 288);
+    const px = id.data;
+    const corners = [0, 287, 287 * 288, 288 * 288 - 1];
+    let bgSum = 0;
+    for (const c of corners) bgSum += (px[c*4] + px[c*4+1] + px[c*4+2]) / 3;
+    const invert = (bgSum / 4) > 128;
+    for (let i = 0; i < px.length; i += 4) {
+      let g = Math.round(0.299 * px[i] + 0.587 * px[i+1] + 0.114 * px[i+2]);
+      if (invert) g = 255 - g;
+      if (g < 45) g = 0;
+      px[i] = px[i+1] = px[i+2] = g; px[i+3] = 255;
+    }
+    dctx.putImageData(id, 0, 0);
     quantizeCanvasTo32();
     runInference(true);
   };
@@ -1009,17 +1066,18 @@ document.getElementById('fileInput').onchange = (e) => {
 async function runInference(jumpToResult) {
   const pulse = document.getElementById('uartPulse');
   pulse.classList.add('sending');
-  document.getElementById('uartStatus').textContent = 'Streaming 1,024 B -> Systolic Core...';
+  document.getElementById('uartStatus').textContent = 'Streaming 1,024 B -> Systolic Core + 0.96" LCD...';
   const r = await fetch('/api/infer', {
     method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({ pixels: pixels32, leaky: leakyMode })
+    body: JSON.stringify({ pixels: pixels32, leaky: leakyMode, cls_filter: clsFilter })
   }).then(x => x.json());
   setTimeout(() => pulse.classList.remove('sending'), 300);
   if (!r.ok) return;
   lastResult = r.data;
   updateAllViews(lastResult);
+  const pch = lastResult.pred_char || LABELS_36[lastResult.pred] || String(lastResult.pred);
   document.getElementById('uartStatus').textContent =
-    `${lastResult.source}: PRED = ${lastResult.pred} | Sparsity ${lastResult.sparsity_pct}% | ${lastResult.conv_acc_cyc} cyc`;
+    `${lastResult.source}: PRED='${pch}' (LCD Live!) | Sparsity ${lastResult.sparsity_pct}%`;
   if (jumpToResult) setStage(8);
 }
 
@@ -1030,17 +1088,28 @@ function updateAllViews(d) {
   }
   renderFeatureMap(document.getElementById('resEdgeCanvas'), d.maps[3], 3);
   renderPool64(d.pooled64);
+  const labels = d.labels || LABELS_36;
+  const pch = d.pred_char || labels[d.pred] || String(d.pred);
   document.getElementById('mapsSourceBadge').textContent =
-    d.source === 'LIVE FPGA' ? `LIVE SILICON (${d.port})` : 'BIT-EXACT GOLDEN MODEL';
+    d.source === 'LIVE FPGA' ? `LIVE SILICON (${d.port}) + 0.96" LCD` : 'BIT-EXACT GOLDEN MODEL';
 
-  // 0-9 Diverging Score Bars
-  const maxAbs = Math.max(20, ...d.logits.map(v => Math.abs(v)));
+  // Top-10 Diverging Score Bars across active class scope (0-9, A-Z, or All 36)
+  const cLo = clsFilter === 1 ? 0 : (clsFilter === 2 ? 10 : 0);
+  const cHi = clsFilter === 1 ? 10 : d.logits.length;
+  const ranked = [];
+  for (let i = cLo; i < cHi; i++) ranked.push({ idx: i, lbl: labels[i], val: d.logits[i] });
+  if (clsFilter !== 1) ranked.sort((a, b) => b.val - a.val);
+  const top10 = ranked.slice(0, 10);
+  const maxAbs = Math.max(20, ...top10.map(x => Math.abs(x.val)));
   for (let i = 0; i < 10; i++) {
-    const v = d.logits[i];
+    const item = top10[i] || { idx: -1, lbl: '-', val: 0 };
+    const v = item.val;
     const row = document.getElementById('srow_' + i);
+    const lblEl = document.getElementById('slbl_' + i);
     const bar = document.getElementById('sbar_' + i);
     const num = document.getElementById('snum_' + i);
-    row.className = 'score-row' + (i === d.pred ? ' winner' : '');
+    lblEl.textContent = item.lbl;
+    row.className = 'score-row' + (item.idx === d.pred ? ' winner' : '');
     const pct = Math.min(48, Math.round((Math.abs(v) / maxAbs) * 48));
     if (v >= 0) {
       bar.style.left = '50%'; bar.style.width = pct + '%';
@@ -1051,9 +1120,9 @@ function updateAllViews(d) {
     }
     num.textContent = (v > 0 ? '+' : '') + v;
   }
-  document.getElementById('argmaxNum').textContent = d.pred;
+  document.getElementById('argmaxNum').textContent = pch;
   document.getElementById('argmaxConf').textContent =
-    `${d.source} · Logit ${d.logits[d.pred] >= 0 ? '+' : ''}${d.logits[d.pred]} · ${d.leaky ? 'LeakyReLU' : 'ReLU'}`;
+    `${d.source}${d.source === 'LIVE FPGA' ? ' + 0.96" LCD' : ''} · Logit ${d.logits[d.pred] >= 0 ? '+' : ''}${d.logits[d.pred]} · ${d.leaky ? 'LeakyReLU' : 'ReLU'}`;
 
   // Telemetry Strip
   const ms = (d.conv_acc_cyc / 216667.0).toFixed(3);
@@ -1072,7 +1141,7 @@ function renderCoreFrame(stage, tick) {
   const ts = lastResult ? lastResult.trace_sample : { patch: [0,60,0,60,60,60,0,60,0], raw4: [120,-60,60,240], act4: [120,0,60,240], q4: [60,0,30,120] };
   const isL2 = (stage === 6 || stage === 7);
   const colNames = isL2
-    ? (stage === 6 ? ['Digit 0', 'Digit 1', 'Digit 2', 'Digit 3'] : ['Digit 4', 'Digit 5', 'Digit 6', 'Digit 7/8/9'])
+    ? (stage === 6 ? ['Class 0', 'Class 1', 'Class 2', 'Class 3'] : ['Letter A', 'Letter B', 'Letter C', 'Letter D..Z'])
     : ['Col 0 (ORIG)', 'Col 1 (Sobel-X)', 'Col 2 (Sobel-Y)', 'Col 3 (Laplacian)'];
   for (let c = 0; c < 4; c++) {
     document.querySelector(`#c${c} .lbl`).textContent = colNames[c];
@@ -1110,11 +1179,11 @@ function renderCoreFrame(stage, tick) {
   document.getElementById('cycleLbl').textContent = `Cycle ${cycBase}`;
 
   const rawVals = isL2 && lastResult
-    ? (stage === 6 ? lastResult.raw_fc.slice(0, 4) : lastResult.raw_fc.slice(4, 8))
+    ? (stage === 6 ? lastResult.raw_fc.slice(0, 4) : lastResult.raw_fc.slice(10, 14))
     : ts.raw4;
   const actVals = isL2 ? rawVals : ts.act4;
   const qVals   = isL2 && lastResult
-    ? (stage === 6 ? lastResult.logits.slice(0, 4) : lastResult.logits.slice(4, 8))
+    ? (stage === 6 ? lastResult.logits.slice(0, 4) : lastResult.logits.slice(10, 14))
     : ts.q4;
 
   const scaleFrac = stage === 1 ? 0.25 : stage === 2 ? Math.min(1, 0.35 + (phaseStep % 6) * 0.13) : 1.0;
@@ -1156,8 +1225,8 @@ function setStage(st) {
     'Inference Core — Drain (deskew_unit 2N\u22121=7 cyc)',
     'Inference Core — M6 PPU (Bias \u2192 ReLU \u2192 MULT27X36 \u2192 RHU)',
     'Layer 1 — 4-Channel Parallel Edge Detection Maps',
-    'Layer 2 — Multi-Tile FC Classifier (Digits 0\u20133)',
-    'Layer 2 — Multi-Tile FC Classifier (Digits 4\u20139)',
+    'Layer 2 — Multi-Tile FC Classifier (Digits 0\u20139)',
+    'Layer 2 — Multi-Tile FC Classifier (Letters A\u2013Z)',
     'Inference Core — Hardware Score Registers & Argmax'
   ];
   document.getElementById('hdrTitle').textContent = titles[st];

@@ -22,8 +22,10 @@ import webbrowser
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 WEIGHTS = json.load(open(os.path.join(APP_DIR, "fc10_weights.json"), "r"))
 FC_SHIFT = int(WEIGHTS["shift"])
-W12 = WEIGHTS["W12"]  # 64 x 12
-B12 = WEIGHTS["B12"]  # 12
+LABELS = WEIGHTS.get("labels", list("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"))
+NUM_CLASSES = len(LABELS)
+W36 = WEIGHTS["W36"]  # 64 x 36
+B36 = WEIGHTS["B36"]  # 36
 
 W_CONV = [
     [[0, 0, 0], [0, 2, 0], [0, 0, 0]],
@@ -127,7 +129,7 @@ class WinSerial:
 # ---------------------------------------------------------------------------
 # Bit-Exact RTL Golden Model + Systolic Trace Builder (Matches Verilog 100%)
 # ---------------------------------------------------------------------------
-def run_bit_exact_sim(pixels_1024, leaky=0):
+def run_bit_exact_sim(pixels_1024, leaky=0, cls_filter=0):
     img = [[int(pixels_1024[y * 32 + x]) for x in range(32)] for y in range(32)]
     def px(y, x):
         return img[y][x] if (0 <= y < 32 and 0 <= x < 32) else 0
@@ -178,18 +180,19 @@ def run_bit_exact_sim(pixels_1024, leaky=0):
                         s += row[gx*8 + dx]
                 feats.append(max(-128, min(127, s >> 6)))
 
-    # Exact Layer-2 Hardware FC (64 -> 10, shift=FC_SHIFT, Round-Half-Up)
+    # Exact Layer-2 Hardware FC (64 -> 36: 0-9 + A-Z, shift=FC_SHIFT, Round-Half-Up)
     raw_fc = []
     logits = []
-    for cls in range(10):
-        acc = B12[cls]
+    for cls in range(NUM_CLASSES):
+        acc = B36[cls]
         for k in range(64):
-            acc += feats[k] * W12[k][cls]
+            acc += feats[k] * W36[k][cls]
         raw_fc.append(acc)
         q = (acc >> FC_SHIFT) + ((acc >> (FC_SHIFT - 1)) & 1)
         logits.append(max(-128, min(127, q)))
 
-    pred = max(range(10), key=lambda i: logits[i])
+    c_lo, c_hi = (0, 10) if cls_filter == 1 else ((10, NUM_CLASSES) if cls_filter == 2 else (0, NUM_CLASSES))
+    pred = max(range(c_lo, c_hi), key=lambda i: logits[i])
     sparsity = int(round(100.0 * zeros / total))
 
     # Build representative trace snapshot for the Live Systolic Array Visualizer
@@ -202,17 +205,20 @@ def run_bit_exact_sim(pixels_1024, leaky=0):
     return {
         "source": "SIM",
         "pred": pred,
+        "pred_char": LABELS[pred],
+        "labels": LABELS,
+        "cls_filter": cls_filter,
         "logits": logits,
         "raw_fc": raw_fc,
         "sparsity_pct": sparsity,
         "turbo_active": 1,
         "leaky": leaky,
-        "conv_acc_cyc": 4048,
+        "conv_acc_cyc": 18560,
         "conv_act_cyc": 3072,
-        "fc_acc_cyc": 276,
-        "pio_cyc": 1348,
-        "dma_cyc": 58,
-        "turbo_cyc": 4324,
+        "fc_acc_cyc": 3492,
+        "pio_cyc": 5481,
+        "dma_cyc": 92,
+        "turbo_cyc": 22052,
         "maps": [
             [maps[c][y][x] for y in range(32) for x in range(32)]
             for c in range(4)
@@ -244,40 +250,54 @@ def fpga_ping(port):
         dev.close()
         return False, 0, None
 
-def fpga_infer(pixels_1024, leaky=0):
+def fpga_infer(pixels_1024, leaky=0, cls_filter=0):
     with SER_LOCK:
         dev = SER_CONN["dev"]
         if dev is None:
             raise RuntimeError("No Tang Primer 25K connected")
+        # Wait briefly if FPGA is finishing a 0.96" LCD redraw from the previous frame
+        ready_deadline = time.time() + 0.6
+        while time.time() < ready_deadline:
+            dev.purge()
+            dev.write(b"P")
+            pr = dev.read_exact(5)
+            if len(pr) == 5 and pr[:4] == b"S2S!":
+                break
+            time.sleep(0.03)
         dev.purge()
         pkt = bytearray(1026)
         pkt[0] = ord("I")
-        pkt[1] = 1 if leaky else 0
+        pkt[1] = (1 if leaky else 0) | ((cls_filter & 3) << 1)
         for i in range(1024):
             pkt[2 + i] = max(0, min(60, int(pixels_1024[i])))
         dev.write(bytes(pkt))
-        rsp = dev.read_exact(4136)
-        if len(rsp) != 4136 or rsp[0] != 0xAA or rsp[1] != 0x55:
-            raise RuntimeError(f"UART sync error (got {len(rsp)} bytes)")
+        expected_len = 6 + NUM_CLASSES + 24 + 4096  # 4162 bytes
+        rsp = dev.read_exact(expected_len)
+        if len(rsp) != expected_len or rsp[0] != 0xAA or rsp[1] != 0x55:
+            raise RuntimeError(f"UART sync error (got {len(rsp)} bytes, expected {expected_len})")
 
         pred = rsp[2]
         sparsity = rsp[3]
         turbo_act = rsp[4]
         act_leaky = rsp[5]
-        logits = list(struct.unpack("<10b", rsp[6:16]))
-        conv_acc, conv_act, fc_acc, pio_c, dma_c, turbo_c = struct.unpack("<6I", rsp[16:40])
-        raw_maps = rsp[40:4136]
+        logits = list(struct.unpack(f"<{NUM_CLASSES}b", rsp[6:6 + NUM_CLASSES]))
+        off_c = 6 + NUM_CLASSES
+        conv_acc, conv_act, fc_acc, pio_c, dma_c, turbo_c = struct.unpack("<6I", rsp[off_c:off_c + 24])
+        raw_maps = rsp[off_c + 24:expected_len]
         maps = [[0]*1024 for _ in range(4)]
         for i in range(1024):
             b0, b1, b2, b3 = struct.unpack("<4b", raw_maps[i*4:(i+1)*4])
             maps[0][i] = b0; maps[1][i] = b1; maps[2][i] = b2; maps[3][i] = b3
 
         # Compute exact cycle-by-cycle trace & pooled64 mirror for animation overlay
-        sim_aux = run_bit_exact_sim(pixels_1024, leaky)
+        sim_aux = run_bit_exact_sim(pixels_1024, leaky, cls_filter)
         return {
             "source": "LIVE FPGA",
             "port": SER_CONN["port"],
             "pred": pred,
+            "pred_char": LABELS[pred] if 0 <= pred < NUM_CLASSES else "?",
+            "labels": LABELS,
+            "cls_filter": cls_filter,
             "logits": logits,
             "raw_fc": sim_aux["raw_fc"],
             "sparsity_pct": sparsity,
@@ -344,16 +364,17 @@ class StudioHandler(http.server.SimpleHTTPRequestHandler):
         if self.path == "/api/infer":
             pixels = body.get("pixels", [0] * 1024)
             leaky = 1 if body.get("leaky", 0) else 0
+            cls_filter = int(body.get("cls_filter", 0)) & 3
             use_fpga = (SER_CONN["dev"] is not None) and (body.get("force_sim", False) is False)
             try:
                 if use_fpga:
-                    res = fpga_infer(pixels, leaky)
+                    res = fpga_infer(pixels, leaky, cls_filter)
                 else:
-                    res = run_bit_exact_sim(pixels, leaky)
+                    res = run_bit_exact_sim(pixels, leaky, cls_filter)
                 self.send_json({"ok": True, "data": res})
             except Exception as e:
                 # Auto-fallback with clear warning if cable unplugged mid-session
-                res = run_bit_exact_sim(pixels, leaky)
+                res = run_bit_exact_sim(pixels, leaky, cls_filter)
                 res["warning"] = str(e)
                 self.send_json({"ok": True, "data": res})
             return
