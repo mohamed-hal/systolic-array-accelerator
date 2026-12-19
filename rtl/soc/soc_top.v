@@ -360,7 +360,7 @@ module soc_top #(
         .MAX_TILE_ROWS (16),
         .AXIL_AW       (6),
         .AXIL_DW       (32),
-        .USE_DCE_CG    (1)
+        .USE_DCE_CG    (0)
     ) u_accel (
         .i_clk               (i_clk),
         .i_rst_n             (w_rst_accel_n),

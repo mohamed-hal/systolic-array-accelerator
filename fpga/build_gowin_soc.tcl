@@ -87,7 +87,6 @@ set_option -retiming_resource none
 set_option -clock_route_order 1
 set_option -replicate_resources 0
 set_option -bsram_simple_ce 1
-set_option -unused_pin open_drain
 set_option -gen_posp 1
 run pnr
 exit
