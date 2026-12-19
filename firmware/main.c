@@ -37,9 +37,19 @@ static uint32_t g_run_count    = 0;
 static uint8_t  g_act_leaky    = 0; /* SW1: 0=ReLU (High Sparsity), 1=LeakyReLU */
 static uint8_t  g_img_sel      = 0; /* {SW3,SW2}: 0='8', 1='0', 2='1', 3='7' */
 static uint8_t  g_from_uart    = 0; /* 1 when current image came live from PC Studio */
-static uint8_t  g_pred_digit   = 8; /* Layer-2 10-class (0..9) hardware prediction */
-static int8_t   g_fc_logits[10];    /* Layer-2 hardware INT8 class scores (Digits 0..9) */
+static uint8_t  g_cls_filter   = 0; /* 0=ALL(0-9,A-Z), 1=DIGITS(0-9), 2=LETTERS(A-Z) */
+static uint8_t  g_pred_digit   = 8; /* Layer-2 36-class (0..9, A..Z) hardware prediction */
+static int8_t   g_fc_logits[FC_NUM_CLASSES]; /* Layer-2 hardware INT8 class scores (36 classes) */
 static const uint8_t g_board_expected[4] = { 8u, 0u, 1u, 7u };
+
+#ifndef SIM_MODE
+static char pred_char(uint8_t cls)
+{
+    if (cls < 10u) return (char)('0' + cls);
+    if (cls < 36u) return (char)('A' + (cls - 10u));
+    return '?';
+}
+#endif
 
 /* Golden 4x8x4 (TK=2, Bias+ReLU, M0=1, shift=0) Buffers in DTCM for DMA/PIO */
 static const uint32_t g_gemm_w[12] = {
@@ -592,11 +602,11 @@ static uint32_t run_fc_classify_dma(void)
     }
 #endif
 
-    /* Configure Systolic Accelerator for Layer-2 64->10 FC: Mtile=4, TK=16, Bias=ON, Bypass */
+    /* Configure Systolic Accelerator for Layer-2 64->36 FC: Mtile=4, TK=16, Bias=ON, Bypass */
     ACCEL_TILE_CFG  = 0x00000410u; /* Mtile=4, TK=16 (K=64) */
     ACCEL_PPU_CFG   = 0x00000004u; /* act_mode=0 (Bypass signed logits), bias_en=1 */
     ACCEL_QUANT_CFG = FC10_QUANT_CFG;
-    ACCEL_TILE_CNT  = 0x00000101u; /* 1 tile per 4-class group (3 groups = Digits 0..9) */
+    ACCEL_TILE_CNT  = 0x00000101u; /* 1 tile per 4-class group (9 groups = 36 classes 0-9, A-Z) */
 
     DMA_W_CFG  = (64u << 24) | (4u << 16) | 68u; /* wt_pt=64, bias_pt=4, total=68 */
     DMA_A_BASE = (uint32_t)(uintptr_t)g_fc_a;
@@ -604,7 +614,7 @@ static uint32_t run_fc_classify_dma(void)
     DMA_O_BASE = (uint32_t)(uintptr_t)g_fc_o;
     DMA_O_LEN  = 4u;
 
-    for (tile = 0u; tile < 3u; tile++) {
+    for (tile = 0u; tile < FC_NUM_TILES; tile++) {
         uint32_t w0;
         DMA_W_BASE = (uint32_t)(uintptr_t)&g_fc10_w[tile * 68u];
         ACCEL_CTRL = ACCEL_CTRL_DONE_CLEAR;
@@ -616,7 +626,7 @@ static uint32_t run_fc_classify_dma(void)
         w0 = g_fc_o[0];
         for (c = 0u; c < 4u; c++) {
             uint32_t cls = (tile << 2) + c;
-            if (cls < 10u) {
+            if (cls < FC_NUM_CLASSES) {
                 g_fc_logits[cls] = (int8_t)((w0 >> (c << 3)) & 0xFFu);
             }
         }
@@ -624,10 +634,14 @@ static uint32_t run_fc_classify_dma(void)
     ACCEL_CTRL   = ACCEL_CTRL_DONE_CLEAR;
     g_fc_acc_cyc = fc_cyc_sum;
 
-    /* Argmax across all 10 hardware digit logits (0..9) */
+    /* Argmax across active class range (ALL 36: 0-9+A-Z, or Digits 0-9, or Letters A-Z) */
     {
-        uint8_t best = 0u;
-        for (c = 1u; c < 10u; c++) {
+        uint32_t c_lo = 0u, c_hi = FC_NUM_CLASSES;
+        uint8_t best;
+        if (g_from_uart && g_cls_filter == 1u) { c_lo = 0u;  c_hi = 10u; }
+        else if (g_from_uart && g_cls_filter == 2u) { c_lo = 10u; c_hi = 36u; }
+        best = (uint8_t)c_lo;
+        for (c = c_lo + 1u; c < c_hi; c++) {
             if (g_fc_logits[c] > g_fc_logits[best]) best = (uint8_t)c;
         }
         g_pred_digit = best;
@@ -932,7 +946,7 @@ static void lcd_render_page(uint8_t page)
             uint8_t exp_d = g_board_expected[g_img_sel & 3u];
             uint8_t ok_p  = g_from_uart ? 1u : (g_pred_digit == exp_d);
             ai_str[9]  = g_from_uart ? 'U' : (char)('0' + exp_d);
-            ai_str[19] = (char)('0' + g_pred_digit);
+            ai_str[19] = pred_char(g_pred_digit);
             if (!ok_p) { ai_str[21] = 'E'; ai_str[22] = 'R'; }
             lcd_draw_str(2, 48, ai_str, ok_p ? C_CYN : C_RED, C_BG);
         }
@@ -968,14 +982,14 @@ static void lcd_render_page(uint8_t page)
     } else if (page == 2u) {
         char hdr[25] = "P3/4 IN:8->EDG PRED:8";
         hdr[8]  = g_from_uart ? 'U' : (char)('0' + g_board_expected[g_img_sel & 3u]);
-        hdr[20] = (char)('0' + g_pred_digit);
+        hdr[20] = pred_char(g_pred_digit);
         lcd_fill_rect(0, 0, 160, 12, C_HDRB);
         lcd_draw_str(2, 2, hdr, C_WHT, C_HDRB);
-        lcd_draw_map_64(10, 14, 0, 1); /* Left: 64x64 Input Digit */
+        lcd_draw_map_64(10, 14, 0, 1); /* Left: 64x64 Input Digit/Letter */
         lcd_draw_map_64(86, 14, 3, 0); /* Right: 64x64 Laplacian Edge */
     } else {
         char hdr[25] = "P4/4 4-CH + FC PRED:8";
-        hdr[20] = (char)('0' + g_pred_digit);
+        hdr[20] = pred_char(g_pred_digit);
         lcd_fill_rect(0, 0, 160, 12, C_HDRB);
         lcd_draw_str(2, 2, hdr, C_WHT, C_HDRB);
         lcd_draw_str(6,   16, "ORIG", C_WHT, C_BG);
@@ -986,7 +1000,7 @@ static void lcd_render_page(uint8_t page)
         lcd_draw_map_32(44,  28, 1);
         lcd_draw_map_32(84,  28, 2);
         lcd_draw_map_32(124, 28, 3);
-        lcd_draw_str(2, 68, g_act_leaky ? "L1:LEAKY L2:FC 0-9 HW" : "L1:RELU  L2:FC 0-9 HW", C_CYN, C_BG);
+        lcd_draw_str(2, 68, g_act_leaky ? "L1:LEAKY L2:0-9+A-Z HW" : "L1:RELU  L2:0-9+A-Z HW", C_CYN, C_BG);
     }
 }
 
@@ -1065,23 +1079,24 @@ static uint8_t uart_poll_studio(uint8_t *cur_page_ptr)
             if (!uart_rx_byte_timeout(&px)) return 0u;
             g_img32[i] = px;
         }
-        g_act_leaky = mode & 1u;
-        g_from_uart = 1u;
+        g_act_leaky  = mode & 1u;
+        g_cls_filter = (mode >> 1) & 3u;
+        g_from_uart  = 1u;
 
-        /* Execute real 2-Layer CNN (32x32 4-Ch Conv2D + 64->10 FC) on silicon! */
+        /* Execute real 2-Layer CNN (32x32 4-Ch Conv2D + 64->36 FC) on silicon! */
         run_conv32_dma(g_act_leaky);
         run_fc_classify_dma();
         g_pass_flags |= (1u << 4) | (1u << 5);
         g_run_count++;
 
-        /* Send binary response packet (4,136 bytes total) back to PC Studio */
+        /* Send binary response packet (4,162 bytes total) back to PC Studio */
         uart_tx_byte(0xAAu);
         uart_tx_byte(0x55u);
         uart_tx_byte(g_pred_digit);
         uart_tx_byte((uint8_t)g_sparsity_pct);
         uart_tx_byte((uint8_t)((PMU_CTRL & PMU_STAT_TURBO) ? 1u : 0u));
         uart_tx_byte(g_act_leaky);
-        for (i = 0u; i < 10u; i++) {
+        for (i = 0u; i < FC_NUM_CLASSES; i++) {
             uart_tx_byte((uint8_t)g_fc_logits[i]);
         }
         uart_tx_u32(g_conv_acc_cyc);
